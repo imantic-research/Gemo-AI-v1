@@ -21,7 +21,7 @@ import { buildSessionMemoryPrompt } from '../../../memory/sessionMemory.js'
 import { estimateTokens } from '../../../tools/contextCompact.js'
 import { shouldEmitStage } from '../../stageGate.js'
 import type { AssistantMessage } from '../../types.js'
-import { get, getSession, persist, set, noteStreamPulse, streamFlushes, titleRequests, updateReply } from '../core.js'
+import { get, getSession, persistStreaming, set, noteStreamPulse, streamFlushes, titleRequests, updateReply } from '../core.js'
 import type { Request } from '../engine.js'
 import { beginMainTurn } from '../../backgroundWork.js'
 
@@ -301,10 +301,12 @@ export const flush = (ctx: TurnState) => {
   noteStreamPulse(ctx.sessionId)
   updateReply(ctx.sessionId, ctx.reply)
   // Relying on pagehide alone loses the partial reply when the unload aborts
-  // the IndexedDB write. Persist a throttled snapshot during the stream too.
+  // the IndexedDB write. Persist a throttled snapshot of ONLY the live reply
+  // during the stream — never the whole session (O(session) per flush made
+  // long sessions stutter and queued megabytes of copies in memory).
   if (now - ctx.lastPersistAt >= STREAM_PERSIST_INTERVAL_MS) {
     ctx.lastPersistAt = now
-    persist(ctx.sessionId)
+    persistStreaming(ctx.sessionId, ctx.reply)
   }
 }
 

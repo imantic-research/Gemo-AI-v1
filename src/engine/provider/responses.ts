@@ -231,6 +231,8 @@ export const createResponsesAdapter = (options: ResponsesAdapterOptions): Provid
     let nextCallIndex = 0
     let finish: FinishReason | null = null
     let sawEvent = false
+    let sawOutput = false
+    let malformedFrames = 0
     let sawToolCall = false
     let finished = false
     let idleTimer: ReturnType<typeof setTimeout> | null = null
@@ -249,6 +251,7 @@ export const createResponsesAdapter = (options: ResponsesAdapterOptions): Provid
     if (request.signal.aborted) onReaderAbort()
 
     const emitText = function* (text: string): Generator<ProviderEvent> {
+      sawOutput = true
       for (const piece of thinkSplitter.push(text)) {
         yield piece.type === 'reasoning'
           ? { type: 'reasoning.delta', text: piece.text }
@@ -257,13 +260,14 @@ export const createResponsesAdapter = (options: ResponsesAdapterOptions): Provid
     }
 
     const handleFrame = function* (data: string, eventName?: string): Generator<ProviderEvent> {
-      if (!data || data === '[DONE]') {
+      if (!data.trim() || data.trim() === '[DONE]') {
         return
       }
       let evt: Record<string, unknown>
       try {
         evt = JSON.parse(data) as Record<string, unknown>
       } catch {
+        malformedFrames += 1
         return
       }
       const type =
@@ -287,12 +291,14 @@ export const createResponsesAdapter = (options: ResponsesAdapterOptions): Provid
         typeof evt.delta === 'string' &&
         evt.delta
       ) {
+        sawOutput = true
         yield { type: 'reasoning.delta', text: evt.delta }
         return
       }
       if (type === 'response.output_item.added') {
         const item = evt.item as Record<string, unknown> | undefined
         if (item?.type === 'function_call') {
+          sawOutput = true
           sawToolCall = true
           const itemId = typeof item.id === 'string' ? item.id : `item_${nextCallIndex}`
           const callId = typeof item.call_id === 'string' ? item.call_id : itemId
@@ -309,6 +315,7 @@ export const createResponsesAdapter = (options: ResponsesAdapterOptions): Provid
         const delta = typeof evt.delta === 'string' ? evt.delta : ''
         const call = calls.get(itemId)
         if (call && delta) {
+          sawOutput = true
           yield {
             type: 'tool_call.delta',
             index: call.index,
@@ -370,6 +377,13 @@ export const createResponsesAdapter = (options: ResponsesAdapterOptions): Provid
       }
     }
 
+    if (!sawOutput && malformedFrames > 0) {
+      throw new EngineError(
+        'protocol',
+        `The provider stream had ${malformedFrames} unreadable frame(s) and no usable output.`,
+        { retryable: true },
+      )
+    }
     if (!sawEvent) {
       throw new EngineError('protocol', 'The stream ended before any event arrived.')
     }

@@ -186,6 +186,18 @@ export async function* runChat(options: ChatEngineOptions): AsyncGenerator<Strea
     }
 
     const ordered = [...calls.entries()].sort((a, b) => a[0] - b[0]).map(([, call]) => call)
+    // A provider that declares tool_calls but streams no call data did not
+    // finish the answer: treating it as end_turn hid a truncated/corrupt
+    // round behind an "empty answer" error. Report the protocol failure.
+    if (finish === 'tool_calls' && ordered.length === 0) {
+      yield emit({
+        type: 'stream.failed',
+        code: 'protocol',
+        message: 'The provider requested tool calls but no tool call data arrived.',
+        retryable: true,
+      })
+      return
+    }
     const wantsTools = finish === 'tool_calls' && ordered.length > 0
 
     if (wantsTools && rounds <= maxToolRounds) {

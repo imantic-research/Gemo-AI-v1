@@ -3,7 +3,7 @@ import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import type { Session } from '../../services/chat/types.js'
 import { getVisibleMessages } from '../../services/chat/branches.js'
-import { buildReplyView } from '../../services/chat/view.js'
+import { answerMarkdownOf } from '../../services/chat/view.js'
 import { interactiveCardsOf, useInteractiveState } from '../../services/chat/interactive.js'
 import { ChatInput } from '../chatInput/ChatInput.js'
 import { MessageList } from '../messages/MessageList.js'
@@ -39,9 +39,11 @@ export const SessionView = ({
     if (!lastAssistant || lastAssistant.role !== 'assistant') {
       return [] as ReturnType<typeof interactiveCardsOf>
     }
-    const answer = buildReplyView(lastAssistant, streaming).answer?.markdown ?? ''
-    return interactiveCardsOf(answer)
-  }, [lastAssistant, streaming])
+    // Only the answer markdown is needed here. Building the full reply view
+    // (timeline, sources, citation registry) duplicated AssistantMessage's
+    // work on every streaming flush of a long reply.
+    return interactiveCardsOf(answerMarkdownOf(lastAssistant))
+  }, [lastAssistant])
   const pending = useMemo(() => {
     if (!lastAssistant || lastSpecs.length === 0) {
       return null

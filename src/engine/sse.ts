@@ -25,6 +25,7 @@ export class SseDecoder {
   private hasData = false
   private eventType = ''
   private lastId = ''
+  private atStart = true
 
   /** Feed one network chunk. Returns every frame that became complete. */
   push(chunk: Uint8Array | string): SseFrame[] {
@@ -34,7 +35,17 @@ export class SseDecoder {
 
   /** Feed already-decoded text (tests and non-byte sources). */
   pushText(text: string): SseFrame[] {
-    const buffer = this.carry + text
+    let chunk = text
+    if (this.atStart && chunk.length > 0) {
+      this.atStart = false
+      // RFC 3629 / WHATWG: a UTF-8 BOM may prefix the stream; it is not data.
+      // Without stripping it the first field name becomes "\uFEFFdata" and
+      // the provider's first answer frame is silently lost.
+      if (chunk.charCodeAt(0) === 0xfeff) {
+        chunk = chunk.slice(1)
+      }
+    }
+    const buffer = this.carry + chunk
     const lines = buffer.split(/\r\n|\r|\n/)
     const incomplete = lines.pop() ?? ''
     this.carry = incomplete.length > MAX_CARRY_CHARS ? incomplete.slice(-MAX_CARRY_CHARS) : incomplete

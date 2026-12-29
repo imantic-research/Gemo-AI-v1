@@ -107,6 +107,22 @@ const effectiveErrorStatus = (status: number, body: string | null): number => {
   return status;
 };
 
+/** Extract assistant text from any documented `delta.content` shape. */
+const contentTextOf = (value: unknown): string => {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) {
+    let out = '';
+    for (const part of value) out += contentTextOf(part);
+    return out;
+  }
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const text = record.text ?? record.content;
+    return typeof text === 'string' ? text : '';
+  }
+  return '';
+};
+
 /** Per-user count of active main (non-background) chat turns in this isolate. */
 const activeMainByUser = new Map<string, number>()
 
@@ -261,7 +277,7 @@ const streamRound = async (
     })
 
   const handleFrame = (data: string): void => {
-    if (data === '[DONE]') {
+    if (data === '[DONE]' || data.trim() === '[DONE]') {
       sawDone = true
       if (state.sawFinish) {
         queueOut('data: [DONE]\n\n')
@@ -297,7 +313,7 @@ const streamRound = async (
     {
       const modelMatch = /"model"\s*:\s*"([^"]*)"/.exec(data)
       if (modelMatch && modelMatch[1] !== publicModelId) {
-        out = data.replace(modelMatch[0], `"model":"${publicModelId}"`)
+        out = data.replace(modelMatch[0], () => `"model":"${publicModelId}"`)
       }
       const finishMatch = /"finish_reason"\s*:\s*"([^"]*)"/.exec(data)
       if (finishMatch && finishMatch[1]) {
@@ -313,31 +329,63 @@ const streamRound = async (
       }
       let content = ''
       const contentMatch = /"content"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(data)
+      let contentFromJson = false
       if (contentMatch) {
         try {
           content = JSON.parse('"' + contentMatch[1] + '"') as string
         } catch {
           content = ''
         }
-        if (content && seamRef.seam) {
-          // Recovery round with prior visible text: run the seam. Replacement
-          // semantics turn into an append-only difference so already-emitted
-          // text is never un-emitted.
-          const seam = seamRef.seam
-          const displayed = continuationSeamDisplay(seam, content)
-          const emit = displayed.length > emittedRef.length ? displayed.slice(emittedRef.length) : ''
-          if (emit !== content) {
-            // JSON.stringify(emit) already carries the surrounding quotes —
-            // the rewritten frame must stay valid JSON.
-            out = out.replace(contentMatch[0], `"content":${JSON.stringify(emit)}`)
+      } else if (data.includes('"content"')) {
+        // `content` may be an array of parts or a {text} object on newer
+        // gateways. Fall back to a full parse only for those rare frames so
+        // the hot path stays regex-only.
+        try {
+          const frame = JSON.parse(data) as {
+            choices?: { delta?: { content?: unknown } }[]
           }
-          if (emit) {
-            emittedRef.length = displayed.length
-            state.contentText += emit
-          }
-        } else if (content) {
-          state.contentText += content
+          content = contentTextOf(frame.choices?.[0]?.delta?.content)
+          contentFromJson = content.length > 0
+        } catch {
+          content = ''
         }
+      }
+      if (content && seamRef.seam) {
+        // Recovery round with prior visible text: run the seam. Replacement
+        // semantics turn into an append-only difference so already-emitted
+        // text is never un-emitted.
+        const seam = seamRef.seam
+        const displayed = continuationSeamDisplay(seam, content)
+        const emit = displayed.length > emittedRef.length ? displayed.slice(emittedRef.length) : ''
+        if (emit !== content) {
+          // JSON.stringify(emit) already carries the surrounding quotes —
+          // the rewritten frame must stay valid JSON. A function replacer is
+          // mandatory: `$&`, `$'` and `` $` `` inside model text are replacement
+          // patterns in String.replace and corrupted the frame when passed
+          // as a string, silently dropping the recovered answer.
+          if (contentMatch) {
+            out = out.replace(contentMatch[0], () => `"content":${JSON.stringify(emit)}`)
+          } else if (contentFromJson) {
+            try {
+              const frame = JSON.parse(out) as {
+                choices?: { delta?: { content?: unknown } }[]
+              }
+              const delta = frame.choices?.[0]?.delta
+              if (delta) {
+                delta.content = emit
+                out = JSON.stringify(frame)
+              }
+            } catch {
+              /* keep the raw frame if it cannot be rewritten safely */
+            }
+          }
+        }
+        if (emit) {
+          emittedRef.length = displayed.length
+          state.contentText += emit
+        }
+      } else if (content) {
+        state.contentText += content
       }
       const reasoningMatch = /"(?:reasoning_content|reasoning_text|reasoning|thinking)"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(data)
       if (reasoningMatch) {

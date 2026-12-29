@@ -1,10 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { isMotionOff } from '../../app/appearance.js'
 import { useIsMobile } from '../../app/viewport.js'
 import {
   buildMessageVersions,
   getVisibleMessages,
   type MessageVersions,
 } from '../../services/chat/branches.js'
+import {
+  MESSAGE_WINDOW_INITIAL,
+  clampMessageWindow,
+  initialMessageWindow,
+  shiftMessageWindowDown,
+  shiftMessageWindowUp,
+  syncMessageWindow,
+  type MessageWindow,
+} from '../../services/chat/messageWindow.js'
 import { selectMessageVersion } from '../../services/chat/store/index.js'
 import type { Session } from '../../services/chat/types.js'
 import { AssistantMessage } from './AssistantMessage.js'
@@ -29,8 +39,8 @@ import styles from './MessageList.module.css'
 const STICKY_THRESHOLD = 40
 const EMPTY_VERSIONS: MessageVersions = { ids: [], index: -1 }
 
-const WINDOW_INITIAL = 60
-const WINDOW_STEP = 40
+// Kept as a local alias (the pure arithmetic lives in messageWindow.ts).
+const WINDOW_INITIAL = MESSAGE_WINDOW_INITIAL
 
 export const MessageList = ({
   session,
@@ -44,50 +54,122 @@ export const MessageList = ({
   const isMobile = useIsMobile()
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
-  const sentinelRef = useRef<HTMLDivElement>(null)
+  const topSentinelRef = useRef<HTMLDivElement>(null)
+  const bottomSentinelRef = useRef<HTMLDivElement>(null)
   const stickyRef = useRef(true)
   const scrollTopRef = useRef(0)
   const restoreScrollRef = useRef<{ messageId: string; top: number } | null>(null)
+  const anchorRef = useRef<{ messageId: string; top: number } | null>(null)
+  const pendingTurnJumpRef = useRef<string | null>(null)
   const messages = getVisibleMessages(session)
-  const [windowSize, setWindowSize] = useState(WINDOW_INITIAL)
-  useEffect(() => {
-    setWindowSize(WINDOW_INITIAL)
-  }, [session.id])
-  const hiddenCount = Math.max(0, messages.length - windowSize)
-  const visibleMessages = hiddenCount > 0 ? messages.slice(hiddenCount) : messages
-  const expandWindow = useCallback(() => {
+
+  /* Bounded, bidirectional window over the visible path: at most
+     MESSAGE_WINDOW_MAX messages are mounted. The old window only grew and
+     kept every message the user ever scrolled past in the DOM. */
+  const [windowState, setWindowState] = useState<MessageWindow>(() => ({
+    start: Math.max(0, messages.length - WINDOW_INITIAL),
+    end: messages.length,
+  }))
+  const previousRef = useRef({ sessionId: session.id, length: messages.length })
+  const effectiveWindow =
+    previousRef.current.sessionId !== session.id
+      ? initialMessageWindow(messages.length)
+      : clampMessageWindow(windowState, messages.length)
+  const messagesRef = useRef(messages)
+  const windowRef = useRef(effectiveWindow)
+  messagesRef.current = messages
+  windowRef.current = effectiveWindow
+
+  useLayoutEffect(() => {
+    const previous = previousRef.current
+    if (previous.sessionId !== session.id) {
+      setWindowState(initialMessageWindow(messages.length))
+      anchorRef.current = null
+      pendingTurnJumpRef.current = null
+    } else if (previous.length !== messages.length) {
+      setWindowState((current) =>
+        syncMessageWindow(
+          clampMessageWindow(current, previous.length),
+          previous.length,
+          messages.length
+        )
+      )
+    }
+    previousRef.current = { sessionId: session.id, length: messages.length }
+  }, [session.id, messages.length])
+
+  const shiftUp = useCallback(() => {
     const el = scrollRef.current
-    if (!el || messages.length <= visibleMessages.length) {
+    const current = windowRef.current
+    const list = messagesRef.current
+    if (!el || current.start <= 0) {
       return
     }
-    const prevHeight = el.scrollHeight
-    const prevTop = el.scrollTop
-    setWindowSize((size) => size + WINDOW_STEP)
-    requestAnimationFrame(() => {
-      const next = scrollRef.current
-      if (next) {
-        next.scrollTop = next.scrollHeight - prevHeight + prevTop
-        scrollTopRef.current = next.scrollTop
+    const firstId = list[current.start]?.id
+    if (firstId) {
+      const anchorEl = el.querySelector<HTMLElement>(
+        `[data-message-anchor="${CSS.escape(firstId)}"]`
+      )
+      if (anchorEl) {
+        anchorRef.current = { messageId: firstId, top: anchorEl.getBoundingClientRect().top }
       }
-    })
-  }, [messages.length, visibleMessages.length])
-  useEffect(() => {
-    const sentinel = sentinelRef.current
-    const scroll = scrollRef.current
-    if (!sentinel || !scroll || hiddenCount === 0) {
+    }
+    stickyRef.current = false
+    setWindowState((state) =>
+      shiftMessageWindowUp(clampMessageWindow(state, list.length), list.length)
+    )
+  }, [])
+
+  const shiftDown = useCallback(() => {
+    const list = messagesRef.current
+    if (windowRef.current.end >= list.length) {
       return
     }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          expandWindow()
-        }
-      },
-      { root: scroll, rootMargin: '600px 0px 0px 0px' }
+    stickyRef.current = true
+    setWindowState((state) =>
+      shiftMessageWindowDown(clampMessageWindow(state, list.length), list.length)
     )
-    observer.observe(sentinel)
-    return () => observer.disconnect()
-  }, [expandWindow, hiddenCount])
+  }, [])
+
+  const hasOlder = effectiveWindow.start > 0
+  const hasNewer = effectiveWindow.end < messages.length
+
+  useEffect(() => {
+    const scroll = scrollRef.current
+    if (!scroll || (!hasOlder && !hasNewer)) {
+      return
+    }
+    const observers: IntersectionObserver[] = []
+    if (hasOlder && topSentinelRef.current) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            shiftUp()
+          }
+        },
+        { root: scroll, rootMargin: '600px 0px 0px 0px' }
+      )
+      observer.observe(topSentinelRef.current)
+      observers.push(observer)
+    }
+    if (hasNewer && bottomSentinelRef.current) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            shiftDown()
+          }
+        },
+        { root: scroll, rootMargin: '0px 0px 600px 0px' }
+      )
+      observer.observe(bottomSentinelRef.current)
+      observers.push(observer)
+    }
+    return () => observers.forEach((observer) => observer.disconnect())
+  }, [hasOlder, hasNewer, shiftUp, shiftDown])
+
+  const hiddenCount = effectiveWindow.start
+  const loadedMessages = messages.slice(hiddenCount)
+  const visibleMessages = loadedMessages.slice(0, effectiveWindow.end - effectiveWindow.start)
   const [previousVersions, setPreviousVersions] = useState(() =>
     buildMessageVersions(session, new Map())
   )
@@ -123,6 +205,46 @@ export const MessageList = ({
     return () => observer.disconnect()
   }, [isMobile, scrollToBottom])
 
+  /* Keep the first visible message at the same viewport position after the
+     window moves upward; moving down is a "return to latest" action and
+     sticks to the bottom. */
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current
+    if (!scroll) {
+      return
+    }
+    const anchor = anchorRef.current
+    if (anchor) {
+      anchorRef.current = null
+      const target = scroll.querySelector<HTMLElement>(
+        `[data-message-anchor="${CSS.escape(anchor.messageId)}"]`
+      )
+      if (target) {
+        scroll.scrollTop += target.getBoundingClientRect().top - anchor.top
+      }
+      scrollTopRef.current = scroll.scrollTop
+      return
+    }
+    const pendingTurn = pendingTurnJumpRef.current
+    if (pendingTurn) {
+      pendingTurnJumpRef.current = null
+      const target = scroll.querySelector<HTMLElement>(
+        `[data-turn-id="${CSS.escape(pendingTurn)}"]`
+      )
+      if (target) {
+        target.scrollIntoView({
+          behavior: isMotionOff() ? 'auto' : 'smooth',
+          block: 'start',
+        })
+      }
+      scrollTopRef.current = scroll.scrollTop
+      return
+    }
+    if (stickyRef.current) {
+      scrollToBottom()
+    }
+  }, [windowState, scrollToBottom])
+
   useLayoutEffect(() => {
     const anchor = restoreScrollRef.current
     const scroll = scrollRef.current
@@ -152,6 +274,30 @@ export const MessageList = ({
     [session.id, streaming]
   )
 
+  const jumpToTurn = useCallback((turnId: string): boolean => {
+    const list = messagesRef.current
+    const index = list.findIndex((message) => message.id === turnId)
+    if (index < 0) {
+      return false
+    }
+    const current = windowRef.current
+    if (index >= current.start && index < current.end) {
+      return false
+    }
+    // Target turn is outside the mounted window: move the window to include
+    // it, then scroll to it after the render (preserves the v3 turn scrubber
+    // over a bounded DOM).
+    const start = Math.max(
+      0,
+      Math.min(index - 20, Math.max(0, list.length - 120))
+    )
+    const end = Math.min(list.length, start + 120)
+    pendingTurnJumpRef.current = turnId
+    stickyRef.current = false
+    setWindowState({ start, end })
+    return true
+  }, [])
+
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) {
@@ -177,7 +323,7 @@ export const MessageList = ({
 
   const lastIndex = messages.length - 1
   const uploadRetryId = getUploadRetryId(messages, streaming)
-  const userTurns = useMemo(() => extractUserTurns(visibleMessages), [visibleMessages])
+  const userTurns = useMemo(() => extractUserTurns(messages), [messages])
   return (
     <ScrollToBottomContext.Provider value={scrollToBottom}>
       <div className={styles.container}>
@@ -187,39 +333,46 @@ export const MessageList = ({
         <div ref={scrollRef} className={styles.scroll}>
           <div ref={contentRef} className={styles.column} data-message-column>
             {}
-            {hiddenCount > 0 ? <div ref={sentinelRef} aria-hidden /> : null}
+            {hiddenCount > 0 ? <div ref={topSentinelRef} aria-hidden /> : null}
             {visibleMessages.map((message, index) => {
               const absoluteIndex = hiddenCount + index
-              return message.role === 'user' ? (
-                <UserMessage
+              return (
+                <div
                   key={message.id}
-                  sessionId={session.id}
-                  message={message}
-                  retryUploadId={uploadRetryId}
-                  isFirst={absoluteIndex === 0}
-                  isLast={absoluteIndex === lastIndex || absoluteIndex === lastIndex - 1}
-                  busy={streaming}
-                  animate={message.createdAt > mountTimeRef.current}
-                  versions={versions.get(message.id) ?? EMPTY_VERSIONS}
-                  onSelectVersion={selectVersion}
-                />
-              ) : (
-                <AssistantMessage
-                  key={message.id}
-                  sessionId={session.id}
-                  message={message}
-                  isLast={absoluteIndex === lastIndex}
-                  streaming={streaming && absoluteIndex === lastIndex}
-                  busy={streaming}
-                  animate={message.createdAt > mountTimeRef.current}
-                  versions={versions.get(message.id) ?? EMPTY_VERSIONS}
-                  onSelectVersion={selectVersion}
-                />
+                  className={styles.row}
+                  data-message-anchor={message.id}
+                >
+                  {message.role === 'user' ? (
+                    <UserMessage
+                      sessionId={session.id}
+                      message={message}
+                      retryUploadId={uploadRetryId}
+                      isFirst={absoluteIndex === 0}
+                      isLast={absoluteIndex === lastIndex || absoluteIndex === lastIndex - 1}
+                      busy={streaming}
+                      animate={message.createdAt > mountTimeRef.current}
+                      versions={versions.get(message.id) ?? EMPTY_VERSIONS}
+                      onSelectVersion={selectVersion}
+                    />
+                  ) : (
+                    <AssistantMessage
+                      sessionId={session.id}
+                      message={message}
+                      isLast={absoluteIndex === lastIndex}
+                      streaming={streaming && absoluteIndex === lastIndex}
+                      busy={streaming}
+                      animate={message.createdAt > mountTimeRef.current}
+                      versions={versions.get(message.id) ?? EMPTY_VERSIONS}
+                      onSelectVersion={selectVersion}
+                    />
+                  )}
+                </div>
               )
             })}
+            {hasNewer ? <div ref={bottomSentinelRef} aria-hidden /> : null}
           </div>
         </div>
-        <TurnScrubber turns={userTurns} scrollRef={scrollRef} />
+        <TurnScrubber turns={userTurns} scrollRef={scrollRef} onJump={jumpToTurn} />
         {}
         {footer}
       </div>

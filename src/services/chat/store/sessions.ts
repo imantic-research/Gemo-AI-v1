@@ -1,6 +1,7 @@
 import * as db from '../db.js'
 import { backToChat, replacePath, setActiveSessionId } from '../../nav.js'
 import { normalizeSession, selectVersion } from '../branches.js'
+import { mergeStreamSnapshot } from '../streamSnapshot.js'
 import { settleReply } from '../reply.js'
 import { clearAllDrafts, clearDraft } from '../drafts.js'
 import { forgetInteractiveCardsForMessages } from '../interactive.js'
@@ -82,7 +83,16 @@ const ensureSessionLoaded = (id: string): Promise<void> => {
       if (!stored) {
         throw new Error(`Session ${id} is missing from local storage`)
       }
-      const settled = settleInterrupted(normalizeSession(stored))
+      // A live streaming snapshot carries the newest partial reply (full
+      // session writes only happen at settle). Merge it before settling the
+      // interrupted reply so a reload restores the text the user saw.
+      const snapshot = await db.loadStreamSnapshot(id).catch(() => undefined)
+      const merged = mergeStreamSnapshot(stored, snapshot)
+      const settled = settleInterrupted(normalizeSession(merged))
+      if (snapshot && merged === stored) {
+        // Stale snapshot (settled/missing/regenerated reply): drop it.
+        void db.deleteStreamSnapshot(id).catch(() => undefined)
+      }
       // الجولة 7: الملخص القديم لم يعد يعيد كتابة الجلسة المستعادة الأحدث (فقدان تحديث —
       // كان يرجّع عنواناً/وقتاً قديمين فوق الأحدث). المحتوى (رسائل/ملفات) يبقى من المخزن
       // دائماً؛ حقول الميتا فقط تأتي من المصدر الأحدث في الوقت.

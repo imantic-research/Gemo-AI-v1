@@ -137,6 +137,12 @@ export type AutoContinueInput = {
   prefix: boolean
   aborted: boolean
   hasRenderable: boolean
+  /**
+   * Real reasoning arrived before truncation. A turn cut during thinking is
+   * a truncation of partial output — resume from that reasoning instead of
+   * classifying it as an empty answer and resending the same request.
+   */
+  hasReasoning?: boolean
   /** عمق الاستمرار الحالي (عدد الجولات المنفذة) */
   depth: number
   /** نتيجة canContinueReply على الرد المسوَّى */
@@ -157,6 +163,6 @@ export const shouldAutoContinue = (input: AutoContinueInput): boolean =>
   AUTO_CONTINUABLE_STOP_REASONS.has(input.stopReason) &&
   input.prefix &&
   !input.aborted &&
-  input.hasRenderable &&
+  (input.hasRenderable || input.hasReasoning === true) &&
   input.depth < MAX_AUTO_CONTINUE_ROUNDS &&
   input.canContinue

@@ -328,6 +328,8 @@ export const createAnthropicAdapter = (options: AnthropicAdapterOptions): Provid
     const toolBlocks = new Map<number, { id: string; name: string }>()
     let finish: FinishReason | null = null
     let sawEvent = false
+    let sawOutput = false
+    let malformedFrames = 0
     let finished = false
     let usage: Usage = { inputTokens: 0, outputTokens: 0 }
     let idleTimer: ReturnType<typeof setTimeout> | null = null
@@ -347,13 +349,14 @@ export const createAnthropicAdapter = (options: AnthropicAdapterOptions): Provid
     if (request.signal.aborted) onReaderAbort()
 
     const handleFrame = function* (data: string): Generator<ProviderEvent> {
-      if (!data || data === '[DONE]') {
+      if (!data.trim() || data.trim() === '[DONE]') {
         return
       }
       let event: AnthropicEvent
       try {
         event = JSON.parse(data) as AnthropicEvent
       } catch {
+        malformedFrames += 1
         return
       }
       if (event.type === 'error') {
@@ -388,9 +391,13 @@ export const createAnthropicAdapter = (options: AnthropicAdapterOptions): Provid
           toolBlocks.set(index, { id, name })
           yield { type: 'tool_call.delta', index, id, name }
         } else if (block.type === 'text' && block.text) {
+          sawOutput = true
           yield { type: 'text.delta', text: block.text }
         } else if (block.type === 'thinking') {
-          if (block.thinking) yield { type: 'reasoning.delta', text: block.thinking }
+          if (block.thinking) {
+            sawOutput = true
+            yield { type: 'reasoning.delta', text: block.thinking }
+          }
           if (block.signature) yield { type: 'reasoning.signature', signature: block.signature }
         }
         return
@@ -400,12 +407,15 @@ export const createAnthropicAdapter = (options: AnthropicAdapterOptions): Provid
         const delta = event.delta
         const index = event.index ?? 0
         if (delta.type === 'text_delta' && delta.text) {
+          sawOutput = true
           yield { type: 'text.delta', text: delta.text }
         } else if (delta.type === 'thinking_delta' && delta.thinking) {
+          sawOutput = true
           yield { type: 'reasoning.delta', text: delta.thinking }
         } else if (delta.type === 'signature_delta' && delta.signature) {
           yield { type: 'reasoning.signature', signature: delta.signature }
         } else if (delta.type === 'input_json_delta' && delta.partial_json) {
+          sawOutput = true
           const call = toolBlocks.get(index)
           yield {
             type: 'tool_call.delta',
@@ -464,6 +474,13 @@ export const createAnthropicAdapter = (options: AnthropicAdapterOptions): Provid
       }
     }
 
+    if (!sawOutput && malformedFrames > 0) {
+      throw new EngineError(
+        'protocol',
+        `The provider stream had ${malformedFrames} unreadable frame(s) and no usable output.`,
+        { retryable: true },
+      )
+    }
     if (!sawEvent) {
       throw new EngineError('protocol', 'The stream ended before any event arrived.')
     }

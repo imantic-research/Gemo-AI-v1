@@ -32,7 +32,7 @@ export { EngineError, errorFromStatus, isRetryableCode, normalizeError } from '.
 export { createThinkTagSplitter } from './thinkTagSplitter.js'
 export type { SplitChunk, ThinkTagSplitter } from './thinkTagSplitter.js'
 
-export { createOpenAICompatibleAdapter, mapFinishReason, reasoningTextFromDelta } from './provider/openai.js'
+export { contentTextFromDelta, createOpenAICompatibleAdapter, mapFinishReason, reasoningTextFromDelta } from './provider/openai.js'
 export type { OpenAIAdapterOptions } from './provider/openai.js'
 export { createResponsesAdapter } from './provider/responses.js'
 export type { ResponsesAdapterOptions } from './provider/responses.js'

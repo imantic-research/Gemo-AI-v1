@@ -195,6 +195,15 @@ const joinTextBlocks = (
   return { markdown, text }
 }
 
+/** Fast answer-markdown extraction (no timeline/source registry work) for callers
+ *  that only need to scan for interactive cards (e.g. SessionView per flush). */
+export const answerMarkdownOf = (reply: AssistantMessage): string =>
+  reply.blocks
+    .map((block) =>
+      block.type === 'text' && !block.isTemplate && !block.isDelivery ? block.text : ''
+    )
+    .join('')
+
 export const buildReplyView = (reply: AssistantMessage, streaming: boolean): ReplyView => {
   const results = new Map<string, WebSearchToolResultBlock | WebFetchToolResultBlock>()
   for (const block of reply.blocks) {

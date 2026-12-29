@@ -1,8 +1,8 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { toSessionSummary, type Session, type SessionSummary } from './types.js'
+import { toSessionSummary, type AssistantMessage, type Session, type SessionSummary } from './types.js'
 import type { IdbLike } from '../memory/adapters/storageAdapter.js'
 
-const DB_VERSION = 13
+const DB_VERSION = 14
 
 export type StoredFile = {
   id: string
@@ -23,6 +23,14 @@ interface ChatDB extends DBSchema {
   filesStaging: { key: string; value: StoredFile }
   memoryEntries: { key: string; value: string }
   sessionMemory: { key: string; value: string }
+  /** Live streaming reply only — one record per session, O(reply) writes. */
+  streamSnapshots: { key: string; value: StoredStreamSnapshot }
+}
+
+export type StoredStreamSnapshot = {
+  id: string
+  message: AssistantMessage
+  savedAt: number
 }
 
 let dbPromise: Promise<IDBPDatabase<ChatDB>> | null = null
@@ -48,7 +56,7 @@ const abortTransaction = (tx: { abort(): void }) => {
 const getDB = () =>
   (dbPromise ??= openDB<ChatDB>('chat-demo', DB_VERSION, {
     upgrade(db, _oldVersion, _newVersion, tx) {
-      for (const name of ['sessions', 'files', 'sessionsStaging', 'filesStaging'] as const) {
+      for (const name of ['sessions', 'files', 'sessionsStaging', 'filesStaging', 'streamSnapshots'] as const) {
         if (!db.objectStoreNames.contains(name)) {
           db.createObjectStore(name, { keyPath: 'id' })
         }
@@ -109,6 +117,23 @@ export const clearSessionMemoryRows = async (): Promise<void> => {
   await (await getDB()).clear('sessionMemory')
 }
 
+export const saveStreamSnapshot = async (
+  sessionId: string,
+  message: AssistantMessage,
+  savedAt: number
+): Promise<void> => {
+  await (await getDB()).put('streamSnapshots', { id: sessionId, message, savedAt })
+}
+
+export const loadStreamSnapshot = async (
+  sessionId: string
+): Promise<StoredStreamSnapshot | undefined> =>
+  (await getDB()).get('streamSnapshots', sessionId)
+
+export const deleteStreamSnapshot = async (sessionId: string): Promise<void> => {
+  await (await getDB()).delete('streamSnapshots', sessionId)
+}
+
 export const saveSession = async (session: Session, files: StoredFile[] = []): Promise<void> => {
   const summary = storedSummary(session)
   const tx = (await getDB()).transaction(['sessions', 'sessionSummaries', 'files'], 'readwrite')
@@ -151,7 +176,10 @@ export const renameSession = async (id: string, title: string): Promise<void> =>
 }
 
 export const deleteSession = async (sessionId: string): Promise<void> => {
-  const tx = (await getDB()).transaction(['sessions', 'sessionSummaries', 'files'], 'readwrite')
+  const tx = (await getDB()).transaction(
+    ['sessions', 'sessionSummaries', 'files', 'streamSnapshots'],
+    'readwrite'
+  )
   await Promise.all([
     (async () => {
       try {
@@ -159,6 +187,7 @@ export const deleteSession = async (sessionId: string): Promise<void> => {
         const summary = await summaries.get(sessionId)
         await tx.objectStore('sessions').delete(sessionId)
         await summaries.delete(sessionId)
+        await tx.objectStore('streamSnapshots').delete(sessionId)
         for (const id of summary?.fileIds ?? []) {
           if ((await summaries.index('fileIds').count(id)) === 0) {
             await tx.objectStore('files').delete(id)
@@ -228,9 +257,10 @@ export const updateStagingFileTypes = async (types: ReadonlyMap<string, string>)
 export const commitStaging = async (): Promise<SessionSummary[]> => {
   const summaries: SessionSummary[] = []
   const tx = (await getDB()).transaction(
-    ['sessions', 'sessionSummaries', 'files', 'sessionsStaging', 'filesStaging'],
+    ['sessions', 'sessionSummaries', 'files', 'sessionsStaging', 'filesStaging', 'streamSnapshots'],
     'readwrite'
   )
+  await tx.objectStore('streamSnapshots').clear()
   const move = async (from: 'sessionsStaging' | 'filesStaging', to: 'sessions' | 'files') => {
     try {
       const target = tx.objectStore(to)

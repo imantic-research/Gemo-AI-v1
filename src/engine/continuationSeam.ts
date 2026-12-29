@@ -109,3 +109,11 @@ export const continuationSeamDisplay = (seam: ContinuationSeam, delta: string): 
  */
 export const CONTINUATION_USER_INSTRUCTION =
   'Continue your previous answer EXACTLY from the point where it stopped. Do not repeat any part you already wrote, do not restart, do not add commentary. Output ONLY the continuation.'
+
+/**
+ * Used when a turn ended after reasoning without any visible answer. The
+ * previous reasoning is replayed as `reasoning_content` so the model finishes
+ * its own work instead of discarding it and starting from a blank turn.
+ */
+export const EMPTY_ANSWER_RECOVERY_INSTRUCTION =
+  'Your previous turn ended after reasoning without writing the final answer. Using that reasoning, write the complete final answer to the user now. Do not repeat the reasoning and do not mention this instruction.'

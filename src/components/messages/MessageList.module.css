@@ -49,6 +49,12 @@
   max-width: 100%;
 }
 
+/* Row wrapper used by the bounded window (scroll anchor + width guard). */
+.row {
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* v0.7.1（用户命令 «في شات في الجزأ العلوي في مثل الضوء الخافت أو مائل بأزرق
  * زيله»）：顶部毛玻璃幕布（.topFade — blur + 8% 品牌蓝洗色）从根部整体删除。
  * 内容在顶缘干净离开，与 Claude 同款行为；不留任何死样式。 */

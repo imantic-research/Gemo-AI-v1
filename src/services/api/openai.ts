@@ -20,6 +20,8 @@ export type OpenAIChatMessage = {
   tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[]
   tool_call_id?: string
   name?: string
+  /** Provider reasoning replayed on an assistant message (tool round / reasoning-anchored continuation). */
+  reasoning_content?: string
 }
 
 export type OpenAIToolSpec = {

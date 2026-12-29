@@ -1,4 +1,4 @@
-import type { Message, Session } from './types.js'
+import type { AssistantMessage, Message, Session } from './types.js'
 import { normalizeLegacyBlockType } from '../tools/types.js'
 
 /**
@@ -54,8 +54,22 @@ export const normalizeSession = (session: Session): Session => {
       }
 }
 
+/* Derived views are cached per session object. Streaming creates one new
+   session object per flush; priming the cache for that object in updateReply
+   would otherwise have only moved the O(all branches) scan from the render
+   phase to the cache fill. Updating one reply keeps the path structure and
+   message-version structure identical, so the new session inherits the cache
+   with just the changed reply element replaced. */
+const visibleCache = new WeakMap<Session, Message[]>()
+const versionsCache = new WeakMap<Session, ReadonlyMap<string, MessageVersions>>()
+
 export const getVisibleMessages = (session: Session): Message[] => {
+  const cached = visibleCache.get(session)
+  if (cached) {
+    return cached
+  }
   if (session.rootMessageId === undefined) {
+    visibleCache.set(session, session.messages)
     return session.messages
   }
   const byId = new Map(session.messages.map((message) => [message.id, message]))
@@ -70,7 +84,40 @@ export const getVisibleMessages = (session: Session): Message[] => {
     byId.delete(id)
     id = message.selectedChildId ?? null
   }
+  visibleCache.set(session, path)
   return path
+}
+
+/** Carry derived caches from the previous session object to a reply-only update. */
+export const primeReplyUpdateCaches = (
+  previous: Session,
+  next: Session,
+  updatedReply?: AssistantMessage
+): void => {
+  const previousVisible = visibleCache.get(previous)
+  if (previousVisible) {
+    // updateReply replaces exactly one message object; every other message in
+    // the visible path keeps its identity. O(visible path), not O(all branches).
+    let replaced = false
+    const nextVisible = updatedReply
+      ? previousVisible.map((message) => {
+          if (message.id !== updatedReply.id) {
+            return message
+          }
+          replaced = true
+          return updatedReply
+        })
+      : previousVisible
+    visibleCache.set(next, replaced ? nextVisible : previousVisible)
+  }
+  const previousVersions = versionsCache.get(previous)
+  if (
+    previousVersions &&
+    previous.rootMessageId === next.rootMessageId &&
+    previous.messages.length === next.messages.length
+  ) {
+    versionsCache.set(next, previousVersions)
+  }
 }
 
 export type MessageVersions = { ids: string[]; index: number }
@@ -79,6 +126,10 @@ export const buildMessageVersions = (
   session: Session,
   previous: ReadonlyMap<string, MessageVersions>
 ): ReadonlyMap<string, MessageVersions> => {
+  const cached = versionsCache.get(session)
+  if (cached && cached === previous) {
+    return cached
+  }
   const groups = new Map<string | null | undefined, string[]>()
   for (const message of session.messages) {
     const key = session.rootMessageId === undefined ? message.id : message.parentId
@@ -108,7 +159,9 @@ export const buildMessageVersions = (
       }
     })
   }
-  return unchanged ? previous : versions
+  const result = unchanged ? previous : versions
+  versionsCache.set(session, result)
+  return result
 }
 
 export const appendBranch = (

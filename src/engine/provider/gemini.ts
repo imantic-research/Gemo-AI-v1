@@ -273,6 +273,8 @@ export const createGeminiAdapter = (options: GeminiAdapterOptions): ProviderAdap
     const thinkSplitter = createThinkTagSplitter()
     let finish: FinishReason | null = null
     let sawEvent = false
+    let sawOutput = false
+    let malformedFrames = 0
     let sawToolCall = false
     let callIndex = 0
     let finished = false
@@ -292,11 +294,12 @@ export const createGeminiAdapter = (options: GeminiAdapterOptions): ProviderAdap
     if (request.signal.aborted) onReaderAbort()
 
     const handleFrame = function* (data: string): Generator<ProviderEvent> {
-      if (!data || data === '[DONE]') return
+      if (!data.trim() || data.trim() === '[DONE]') return
       let chunk: GeminiChunk
       try {
         chunk = JSON.parse(data) as GeminiChunk
       } catch {
+        malformedFrames += 1
         return
       }
       if (chunk.error?.message) {
@@ -307,14 +310,17 @@ export const createGeminiAdapter = (options: GeminiAdapterOptions): ProviderAdap
         sawEvent = true
         for (const part of candidate.content?.parts ?? []) {
           if (part.thought && typeof part.text === 'string' && part.text) {
+            sawOutput = true
             yield { type: 'reasoning.delta', text: part.text }
           } else if (typeof part.text === 'string' && part.text) {
+            sawOutput = true
             for (const piece of thinkSplitter.push(part.text)) {
               yield piece.type === 'reasoning'
                 ? { type: 'reasoning.delta', text: piece.text }
                 : { type: 'text.delta', text: piece.text }
             }
           } else if (part.functionCall?.name) {
+            sawOutput = true
             sawToolCall = true
             const index = callIndex
             callIndex += 1
@@ -388,6 +394,13 @@ export const createGeminiAdapter = (options: GeminiAdapterOptions): ProviderAdap
       }
     }
 
+    if (!sawOutput && malformedFrames > 0) {
+      throw new EngineError(
+        'protocol',
+        `The provider stream had ${malformedFrames} unreadable frame(s) and no usable output.`,
+        { retryable: true },
+      )
+    }
     if (!sawEvent) {
       throw new EngineError('protocol', 'The stream ended before any event arrived.')
     }

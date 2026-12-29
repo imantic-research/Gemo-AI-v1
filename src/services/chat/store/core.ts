@@ -6,6 +6,7 @@ import type { ChatModel } from '../../api/types.js'
 import { getActiveModelId } from '../../providers/store.js'
 import { useSettings } from '../../settings.js'
 import { captureRequestSnapshot } from '../requestSnapshot.js'
+import { primeReplyUpdateCaches } from '../branches.js'
 export const getModel = (): ChatModel => getActiveModelId()
 const canonicalJson = (value: unknown): string => {
   if (Array.isArray(value)) {
@@ -151,7 +152,11 @@ export const trimSessionCache = () => {
   }
 }
 
-export const updateSession = (id: string, update: (session: Session) => Session) =>
+export const updateSession = (
+  id: string,
+  update: (session: Session) => Session,
+  after?: (previous: Session, next: Session) => void
+) =>
   set((state) => {
     const previous = Object.hasOwn(state.sessionCache, id) ? state.sessionCache[id] : undefined
     if (!previous) {
@@ -161,6 +166,7 @@ export const updateSession = (id: string, update: (session: Session) => Session)
     if (session === previous) {
       return state
     }
+    after?.(previous, session)
     return {
       sessionCache: { ...state.sessionCache, [id]: session },
       sessions: sameSummary(previous, session)
@@ -186,17 +192,26 @@ export const updateReply = (sessionId: string, reply: AssistantMessage) => {
   if (bump) {
     liveUpdatedAtBumps.set(sessionId, now)
   }
-  updateSession(sessionId, (session) => ({
-    ...session,
-    // الجولة 7: أول تحديث (ونهاية البث) يرفع updatedAt — والقائمة الجانبية
-    // تبقى حية. أثناء البث نفسه يُقيَّد الرفع بالثانية الواحدة.
-    updatedAt: bump ? now : session.updatedAt,
-    messages: session.messages.map((message) =>
-      message.id === reply.id
-        ? { ...reply, parentId: message.parentId, selectedChildId: message.selectedChildId }
-        : message
-    ),
-  }))
+  let mergedReply: AssistantMessage | undefined
+  updateSession(
+    sessionId,
+    (session) => ({
+      ...session,
+      // الجولة 7: أول تحديث (ونهاية البث) يرفع updatedAt — والقائمة الجانبية
+      // تبقى حية. أثناء البث نفسه يُقيَّد الرفع بالثانية الواحدة.
+      updatedAt: bump ? now : session.updatedAt,
+      messages: session.messages.map((message) => {
+        if (message.id !== reply.id) {
+          return message
+        }
+        mergedReply = { ...reply, parentId: message.parentId, selectedChildId: message.selectedChildId }
+        return mergedReply
+      }),
+    }),
+    // Keep the derived visible path / version map ready for the next render:
+    // a reply content update never changes branch structure.
+    (previous, next) => primeReplyUpdateCaches(previous, next, mergedReply)
+  )
 }
 export const applyCodeBlockEdit = (oldCode: string, newCode: string): boolean => {
   if (!oldCode || oldCode === newCode) {
@@ -238,25 +253,53 @@ export const applyCodeBlockEdit = (oldCode: string, newCode: string): boolean =>
   }
   return false
 }
+/* Latest-wins writer per session: at most one full-session write is in
+   flight and only the most recent snapshot waits behind it. Before this, each
+   slow write queued another closure holding a full session copy in memory. */
+type PersistJob = { session: Session; files: db.StoredFile[] | undefined }
+const persistRuns = new Map<string, { running: boolean; next?: PersistJob }>()
+
 export const persist = (sessionId: string) => {
   const session = getSession(sessionId)
-  if (session) {
-    unsavedSessions.add(sessionId)
-    if (deletingSessions.has(sessionId)) {
-      return
-    }
-    const epoch = historyEpoch
-    const files = pendingFiles.get(sessionId)
-    void db
-      .saveSession(session, files)
-      .then(() => {
+  if (!session) {
+    return
+  }
+  unsavedSessions.add(sessionId)
+  if (deletingSessions.has(sessionId)) {
+    return
+  }
+  const run = persistRuns.get(sessionId) ?? { running: false }
+  persistRuns.set(sessionId, run)
+  run.next = { session, files: pendingFiles.get(sessionId) }
+  if (run.running) {
+    return
+  }
+  run.running = true
+  const pump = async () => {
+    while (run.next) {
+      if (deletingSessions.has(sessionId)) {
+        run.next = undefined
+        break
+      }
+      const job = run.next
+      run.next = undefined
+      const epoch = historyEpoch
+      try {
+        await db.saveSession(job.session, job.files)
         if (epoch !== historyEpoch || !getSession(sessionId)) {
-          return
+          run.next = undefined
+          continue
         }
-        if (pendingFiles.get(sessionId) === files) {
+        if (job.files && pendingFiles.get(sessionId) === job.files) {
           pendingFiles.delete(sessionId)
         }
-        if (getSession(sessionId) === session) {
+        // A settled full save makes the streaming snapshot redundant. While a
+        // stream is still live keep it: the next flush overwrites it anyway
+        // and a stale delete could drop a newer partial reply.
+        if (!getStreamController(sessionId) && !run.next) {
+          void db.deleteStreamSnapshot(sessionId).catch(() => undefined)
+        }
+        if (getSession(sessionId) === job.session) {
           unsavedSessions.delete(sessionId)
           set((state) => ({
             sessionSaveErrors: Object.fromEntries(
@@ -265,16 +308,58 @@ export const persist = (sessionId: string) => {
           }))
           trimSessionCache()
         }
-      })
-      .catch((error: unknown) => {
+      } catch (error) {
         db.reportStorageError('save session')(error)
         if (epoch === historyEpoch && getSession(sessionId)) {
           set((state) => ({
             sessionSaveErrors: { ...state.sessionSaveErrors, [sessionId]: true },
           }))
         }
-      })
+        // Keep unsavedSessions set for an explicit retry; do not spin on a
+        // storage failure with queued jobs.
+        run.next = undefined
+      }
+    }
+    run.running = false
+    persistRuns.delete(sessionId)
   }
+  void pump()
+}
+
+/* Streaming snapshots: one message per write, latest-wins, at most one write
+   in flight. The cost is O(current reply) instead of O(whole session). */
+const snapshotRuns = new Map<string, { running: boolean; next?: { message: AssistantMessage; savedAt: number } }>()
+
+export const persistStreaming = (sessionId: string, reply: AssistantMessage) => {
+  if (deletingSessions.has(sessionId)) {
+    return
+  }
+  const run = snapshotRuns.get(sessionId) ?? { running: false }
+  snapshotRuns.set(sessionId, run)
+  run.next = { message: reply, savedAt: Date.now() }
+  if (run.running) {
+    return
+  }
+  run.running = true
+  const pump = async () => {
+    while (run.next) {
+      if (deletingSessions.has(sessionId)) {
+        run.next = undefined
+        break
+      }
+      const job = run.next
+      run.next = undefined
+      try {
+        await db.saveStreamSnapshot(sessionId, job.message, job.savedAt)
+      } catch (error) {
+        db.reportStorageError('save stream snapshot')(error)
+        run.next = undefined
+      }
+    }
+    run.running = false
+    snapshotRuns.delete(sessionId)
+  }
+  void pump()
 }
 
 export const retrySaveSessions = () => {

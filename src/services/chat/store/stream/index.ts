@@ -53,7 +53,8 @@ import { continuationSeamDisplay, createContinuationSeam, type ContinuationSeam 
 import { notifySystem } from '../../../notifications/store.js'
 import { recordUsage } from '../../../usage/store.js'
 import { hasActiveTurn, releaseTurn, settleTurn } from '../../../tokens/requestGuard.js'
-import { applyEvent, canContinueReply, getReplyText, hasRenderableContent, settleReply } from '../../reply.js'
+import { applyEvent, canContinueReply, getReplyReasoning, getReplyText, hasReasoning, hasRenderableContent, settleReply } from '../../reply.js'
+import { EMPTY_ANSWER_RECOVERY_INSTRUCTION } from '../../../../engine/continuationSeam.js'
 import { replyStyleDirective } from '../../replyStyle.js'
 import { dequeueQueuedSend } from '../sendQueue.js'
 import { createLatestReminder } from '../../latestReminder.js'
@@ -95,6 +96,10 @@ export const streamReply = async (sessionId: string, initial: AssistantMessage, 
   // S2 — خطة جولة الاستمرار التلقائي (إن وجدت): تُحسب قبل التسوية النهائية
   // حتى لا يُعلن اكتمال المساعد ولا يُشغّل صوت النهاية بين الجولات.
   let autoContinue: { depth: number } | null = null
+  // Reasoning-anchored retry: when a provider turn ended after reasoning with
+  // no visible answer, the next attempt replays that reasoning instead of
+  // resending an identical blank request.
+  let reasoningContinuation: { reasoning: string; instruction: string } | undefined
   // R5 — لحام وصل الاستمرار: يُنشط فقط لطلبات الاستئناف (بادئة موجودة)،
   // ويُحتَجز لأول بلوك نص جديد في الطلب كله (عبر كل جولات الأدوات).
   let seamClaimable = request.prefix !== undefined
@@ -300,6 +305,7 @@ export const streamReply = async (sessionId: string, initial: AssistantMessage, 
         ctx.activeReasoning = activeReasoning
         const baseRequest = await buildOpenAIRequest(ctx.model, prepared.history, prepared.question, {
           prefix: prepared.prefix,
+          reasoningContinuation,
           searchContext: prepared.prefix ? undefined : ctx.searchContext,
           reasoning: activeReasoning,
           autonomyPrompt,
@@ -460,6 +466,7 @@ export const streamReply = async (sessionId: string, initial: AssistantMessage, 
               prefix: ctx.reply.prefix,
               aborted: false,
               hasRenderable: hasRenderableContent(ctx.reply),
+              hasReasoning: hasReasoning(ctx.reply),
               depth: ctx.request.autoContinueDepth ?? 0,
               canContinue: canContinueReply({ ...ctx.reply, status: 'done' }),
             })
@@ -532,17 +539,59 @@ export const streamReply = async (sessionId: string, initial: AssistantMessage, 
               : undefined
           )
         }
+        // Truncation is not an empty answer: when the stream stopped during
+        // reasoning (no visible text yet) with finish_reason length/max_tokens,
+        // resume from that reasoning before the empty-response check runs.
+        // The old order resent the identical request twice and surfaced
+        // `errorEmptyResponse`, losing the model's reasoning work.
         if (
+          !autoContinue &&
+          !ctx.controller.signal.aborted &&
+          shouldAutoContinue({
+            status: 'done',
+            stopReason: ctx.reply.stopReason,
+            prefix: ctx.reply.prefix,
+            aborted: false,
+            hasRenderable: hasRenderableContent(ctx.reply),
+            hasReasoning: hasReasoning(ctx.reply),
+            depth: ctx.request.autoContinueDepth ?? 0,
+            canContinue: canContinueReply({ ...ctx.reply, status: 'done' }),
+          })
+        ) {
+          autoContinue = { depth: (ctx.request.autoContinueDepth ?? 0) + 1 }
+          ctx.reply = {
+            ...ctx.reply,
+            status: 'streaming',
+            continuing: true,
+            stopDetails: undefined,
+            error: undefined,
+          }
+        }
+        if (
+          !autoContinue &&
           !ctx.controller.signal.aborted &&
           ctx.reply.stopReason !== 'refusal' &&
           !hasRenderableContent(ctx.reply)
         ) {
           if (ctx.emptyResponseRetries < 1) {
             ctx.emptyResponseRetries += 1
+            const partialReasoning = getReplyReasoning(ctx.reply)
             settleStage(ctx, 
-              emitStage(ctx, 'error_recovery', 'provider returned an empty answer → retrying once'),
+              emitStage(
+                ctx,
+                'error_recovery',
+                partialReasoning
+                  ? 'provider ended after reasoning only → continuing from its reasoning'
+                  : 'provider returned an empty answer → retrying once'
+              ),
               'done'
             )
+            if (partialReasoning) {
+              reasoningContinuation = {
+                reasoning: partialReasoning,
+                instruction: EMPTY_ANSWER_RECOVERY_INSTRUCTION,
+              }
+            }
             ctx.reply = {
               ...ctx.reply,
               status: 'streaming',
@@ -583,7 +632,10 @@ export const streamReply = async (sessionId: string, initial: AssistantMessage, 
         // S2 — قرار الاستمرار قبل التسوية النهائية: length ليس اكتمالًا،
         // فالرسالة تبقى streaming/continuing بلا صوت ولا إشعار بين الجولات.
         const notAborted = !ctx.controller.signal.aborted
-        if (
+        if (autoContinue) {
+          // Continuation was already scheduled above (truncation, including
+          // reasoning-only truncation): do not settle the reply as done.
+        } else if (
           notAborted &&
           shouldAutoContinue({
             status: 'done',
@@ -591,6 +643,7 @@ export const streamReply = async (sessionId: string, initial: AssistantMessage, 
             prefix: ctx.reply.prefix,
             aborted: false,
             hasRenderable: hasRenderableContent(ctx.reply),
+            hasReasoning: hasReasoning(ctx.reply),
             depth: ctx.request.autoContinueDepth ?? 0,
             canContinue: canContinueReply({ ...ctx.reply, status: 'done' }),
           })

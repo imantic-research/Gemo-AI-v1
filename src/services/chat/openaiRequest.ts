@@ -1,6 +1,6 @@
 import type { OpenAIChatMessage, OpenAIContentPart } from '../api/openai.js'
 import type { FileAttachment, AssistantMessage, Message, UserMessage } from './types.js'
-import { formatToolTraceForContext, getContextRounds, getReplyText } from './reply.js'
+import { formatToolTraceForContext, getContextRounds, getReplyReasoning, getReplyText } from './reply.js'
 import { estimateContentTokens, estimateTextTokens } from '../tools/tokenEstimate.js'
 import { planRoundSelection, truncateReplyToTokens } from './contextPlan.js'
 import { normalizeOutgoingText } from './textNormalize.js'
@@ -373,7 +373,9 @@ export const toOpenAIMessages = (
   texts?: Map<string, TextAttachment>,
   reserveTokens?: number,
   preparedPlan?: ContextPlan,
-  dims?: Map<string, ImageDims>
+  dims?: Map<string, ImageDims>,
+  /** Reasoning-anchored retry after an answerless turn (end_turn with reasoning only). */
+  reasoningContinuation?: { reasoning: string; instruction: string }
 ): OpenAIChatMessage[] => {
   const safeTexts = texts ?? new Map<string, TextAttachment>()
   const dimsMap = dims ?? imageDims
@@ -406,8 +408,14 @@ export const toOpenAIMessages = (
     registerDims(user.files)
   }
   const prefixText = prefix?.prefix ? getReplyText(prefix).trim() : ''
+  // Continuation from a turn that stopped during thinking: replay the
+  // provider reasoning itself (reasoning_content), not just an empty prefix.
+  const prefixReasoning = prefix?.prefix && !prefixText ? getReplyReasoning(prefix) : ''
   const kept: OpenAIChatMessage[] = []
-  let remaining = plan.budgetTokens - (prefixText ? estimateTokens(prefixText) : 0)
+  let remaining =
+    plan.budgetTokens -
+    (prefixText ? estimateTokens(prefixText) : 0) -
+    (prefixReasoning ? estimateTokens(prefixReasoning) : 0)
   for (const { user, reply, replyText } of plan.rounds) {
     const userMessage = toUserMessage(user, images, safeTexts, dimsMap, true)
     if (!userMessage) {
@@ -448,6 +456,17 @@ export const toOpenAIMessages = (
     // restarts its answer); with this exact instruction the continuation is
     // character-exact. The same constant the Worker's recovery uses.
     messages.push({ role: 'user', content: CONTINUATION_USER_INSTRUCTION })
+  } else if (prefixReasoning) {
+    messages.push({ role: 'assistant', content: '', reasoning_content: prefixReasoning })
+    messages.push({ role: 'user', content: CONTINUATION_USER_INSTRUCTION })
+  }
+  if (reasoningContinuation && reasoningContinuation.reasoning.trim()) {
+    messages.push({
+      role: 'assistant',
+      content: '',
+      reasoning_content: reasoningContinuation.reasoning,
+    })
+    messages.push({ role: 'user', content: reasoningContinuation.instruction })
   }
   return messages
 }

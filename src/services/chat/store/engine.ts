@@ -230,6 +230,8 @@ export const generateOpenAITitle = async (
 
 type RequestInjections = {
   prefix?: AssistantMessage
+  /** Reasoning-anchored retry after a provider turn that ended with reasoning only. */
+  reasoningContinuation?: { reasoning: string; instruction: string }
   searchContext?: string
   effort?: EffortLevel
   autonomyPrompt?: string
@@ -559,7 +561,9 @@ export const buildOpenAIRequest = async (
     contextLength,
     texts,
     contextReserve,
-    contextPlan
+    contextPlan,
+    undefined,
+    injections.reasoningContinuation
   )
   const turnContextParts = [
     earlierContext,

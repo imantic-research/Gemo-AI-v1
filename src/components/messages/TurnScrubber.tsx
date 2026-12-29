@@ -15,9 +15,13 @@ import styles from './TurnScrubber.module.css'
 export const TurnScrubber = memo(function TurnScrubber({
   turns,
   scrollRef,
+  onJump,
 }: {
   turns: TurnMarker[]
   scrollRef: RefObject<HTMLDivElement | null>
+  /** Optional external jump handler (e.g. a windowed list loading the target).
+   *  Return true when handled externally; false falls back to in-DOM scroll. */
+  onJump?: (id: string) => boolean
 }) {
   const t = useTranslate()
   const hostRef = useRef<HTMLDivElement>(null)
@@ -80,11 +84,14 @@ export const TurnScrubber = memo(function TurnScrubber({
     if (!scroller) {
       return
     }
+    setActiveId(id)
+    if (onJump?.(id)) {
+      return
+    }
     const target = scroller.querySelector<HTMLElement>(`[data-turn-id="${CSS.escape(id)}"]`)
     if (!target) {
       return
     }
-    setActiveId(id)
     target.scrollIntoView({
       behavior: isMotionOff() ? 'auto' : 'smooth',
       block: 'start',

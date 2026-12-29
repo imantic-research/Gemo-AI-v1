@@ -71,6 +71,8 @@ const sources = [
   'src/services/policy/prompt/compose.ts',
   'src/services/policy/prompt/responseShape.ts',
   'src/services/chat/store/streamPhases.ts',
+  'src/services/chat/messageWindow.ts',
+  'src/services/chat/streamSnapshot.ts',
   'src/services/api/retryAfter.ts',
   'src/services/api/compatibility.ts',
   'src/services/api/requestPriority.ts',

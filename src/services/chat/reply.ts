@@ -246,6 +246,17 @@ export const settleReply = (
 export const getReplyText = (reply: AssistantMessage) =>
   reply.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('')
 
+/** Provider reasoning text kept on the reply, in block order. */
+export const getReplyReasoning = (reply: AssistantMessage): string =>
+  reply.blocks
+    .map((block) => (block.type === 'thinking' ? block.thinking : ''))
+    .filter((text) => text.trim().length > 0)
+    .join('\n\n')
+
+/** True when the provider emitted real reasoning (a continuable partial turn). */
+export const hasReasoning = (reply: AssistantMessage): boolean =>
+  reply.blocks.some((block) => block.type === 'thinking' && block.thinking.trim().length > 0)
+
 export const hasRenderableContent = (reply: AssistantMessage): boolean =>
   reply.blocks.some((block) => {
     switch (block.type) {

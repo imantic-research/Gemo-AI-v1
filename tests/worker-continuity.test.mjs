@@ -478,3 +478,59 @@ test('continuity: recovery budget is bounded — honest close after maxRounds', 
   assert.equal(reopenCalls, 1, 'maxRounds=2 → exactly one recovery round')
   assert.equal(transcript.includes('data: [DONE]'), false)
 })
+
+test('continuity: recovery seam keeps frames valid JSON when text contains $-replacement patterns', async () => {
+  const round1 = fakeUpstream([
+    sseFrame({ model: 'deepseek-v4.1-flash-1017', choices: [{ delta: { content: 'Start ' } }] }),
+  ].join(''))
+  const payload = "has $& and $` and $' end"
+  const round2 = fakeUpstream([
+    sseFrame({ model: 'deepseek-v4.1-flash-1017', choices: [{ delta: { content: payload } }] }),
+    sseFrame({ choices: [{ delta: {}, finish_reason: 'stop' }] }),
+    sseFrame('[DONE]'),
+  ].join(''))
+  const { ctx, settle } = makeCtx()
+  const response = chat.proxyGemoStream(round1, ctx, async () => {}, {
+    originalMessages: [{ role: 'user', content: 'q' }],
+    reopen: async () => round2,
+  })
+  const transcript = await deadline(readAll(response), 5_000, 'client stream')
+  await deadline(settle(), 5_000, 'waitUntil')
+  for (const line of transcript.split('\n')) {
+    if (!line.startsWith('data:') || line.includes('[DONE]')) continue
+    const data = line.slice(5).trim()
+    if (!data) continue
+    assert.doesNotThrow(() => JSON.parse(data), `frame stays valid JSON: ${data}`)
+  }
+  assert.equal(visibleText(transcript), `Start ${payload}`)
+})
+
+test('continuity: content-part arrays are tracked for recovery and forwarded intact', async () => {
+  const arrayPayload = [
+    { type: 'text', text: 'Array ' },
+    { type: 'text', text: 'parts.' },
+  ]
+  const round1 = fakeUpstream([
+    sseFrame({ model: 'deepseek-v4.1-flash-1017', choices: [{ delta: { content: arrayPayload } }] }),
+  ].join(''))
+  const round2 = fakeUpstream([
+    sseFrame({ choices: [{ delta: { content: ' Continued.' } }] }),
+    sseFrame({ choices: [{ delta: {}, finish_reason: 'stop' }] }),
+    sseFrame('[DONE]'),
+  ].join(''))
+  const reopenedWith = []
+  const { ctx, settle } = makeCtx()
+  const response = chat.proxyGemoStream(round1, ctx, async () => {}, {
+    originalMessages: [{ role: 'user', content: 'q' }],
+    reopen: async (messages) => {
+      reopenedWith.push(messages)
+      return round2
+    },
+  })
+  const transcript = await deadline(readAll(response), 5_000, 'client stream')
+  await deadline(settle(), 5_000, 'waitUntil')
+  assert.equal(reopenedWith.length, 1)
+  assert.equal(reopenedWith[0][1].content, 'Array parts.')
+  assert.equal(visibleText(transcript), ' Continued.')
+  assert.ok(transcript.includes('"content":[{"type":"text","text":"Array "}'))
+})

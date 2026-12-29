@@ -46,6 +46,9 @@ const toEngineMessage = (message: OpenAIChatMessage): ChatMessage => ({
       }
     : {}),
   ...(message.tool_call_id ? { toolCallId: message.tool_call_id } : {}),
+  ...(typeof message.reasoning_content === 'string' && message.reasoning_content.trim()
+    ? { reasoning: [{ text: message.reasoning_content }] }
+    : {}),
 })
 
 const toEngineTool = (tool: OpenAIToolSpec): ToolSpec => ({
