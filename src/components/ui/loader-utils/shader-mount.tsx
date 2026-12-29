@@ -73,6 +73,90 @@ const lerpRgba = (current: RgbaColor, target: RgbaColor, t: number): void => {
   current[3] += (target[3] - current[3]) * t
 }
 
+/* ---------- Canvas 2D fallback: same crisp dither shapes, no WebGL needed ---------- */
+
+const fract = (value: number): number => value - Math.floor(value)
+
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value))
+
+const smoothFall = (hi: number, lo: number, value: number): number => {
+  const t = clamp01((value - hi) / (lo - hi))
+  return t * t * (3 - 2 * t)
+}
+
+const smoothRise = (lo: number, hi: number, value: number): number => {
+  const t = clamp01((value - lo) / (hi - lo))
+  return t * t * (3 - 2 * t)
+}
+
+const hash21 = (x: number, y: number): number => {
+  let px = fract(x * 123.34)
+  let py = fract(y * 456.21)
+  const dot = px * (px + 45.32) + py * (py + 45.32)
+  px += dot
+  py += dot
+  return fract(px * py)
+}
+
+const valueNoise = (x: number, y: number): number => {
+  const ix = Math.floor(x)
+  const iy = Math.floor(y)
+  const fx = x - ix
+  const fy = y - iy
+  const ux = fx * fx * (3 - 2 * fx)
+  const uy = fy * fy * (3 - 2 * fy)
+  const a = hash21(ix, iy)
+  const b = hash21(ix + 1, iy)
+  const c = hash21(ix, iy + 1)
+  const d = hash21(ix + 1, iy + 1)
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy
+}
+
+const shapeField2D = (px: number, py: number, shape: number, t: number): number => {
+  const r = Math.hypot(px, py)
+  const a = Math.atan2(py, px)
+
+  if (shape > 2.5) {
+    const ringWave = Math.sin(r * 14 - t * 5.2) * 0.5 + 0.5
+    const pulse = 0.9 + 0.1 * Math.sin(t * 2.8)
+    const env = smoothFall(0.98 * pulse, 0.08, r)
+    const core = smoothFall(0.42, 0, r) * (0.65 + 0.35 * Math.sin(t * 4.4))
+    return clamp01(env * (0.3 + 0.7 * ringWave) + core * 0.35)
+  }
+
+  if (shape > 1.5) {
+    const rotA = a + r * 4.2 - t * 3.8
+    const rotB = a * 2 - r * 2.6 + t * 2.4
+    const arms = Math.sin(rotA * 3) * 0.5 + 0.5
+    const crossArms = Math.cos(rotB) * 0.5 + 0.5
+    const morph = 0.12 * Math.sin(a * 3 - t * 3.2) + 0.08 * Math.cos(a * 2 + t * 2.6)
+    const core = smoothFall(0.94 + morph, 0.1, r)
+    const eye = smoothFall(0.32, 0, r) * (0.55 + 0.45 * Math.sin(t * 4.8))
+    return clamp01(core * (0.28 + 0.54 * arms + 0.24 * crossArms) + eye * 0.25)
+  }
+
+  const breath = 0.86 + 0.12 * Math.sin(t * 3.1)
+  const flowX = Math.cos(t * 1.9) * 0.65
+  const flowY = Math.sin(t * 1.6) * 0.65
+  const n = valueNoise(px * 2.8 + flowX * 2.2, py * 2.8 + flowY * 2.2)
+  const wave = Math.sin(a * 2 - t * 3.4 + r * 3.2) * 0.5 + 0.5
+  const wobble = (n - 0.5) * 0.22 + (wave - 0.5) * 0.08
+  const edge = smoothFall(breath + wobble, 0.12, r)
+  const ox = Math.cos(t * 2.9) * 0.34
+  const oy = Math.sin(t * 2.9) * 0.34
+  const highlight = smoothFall(0.68, 0, Math.hypot(px - ox, py - oy))
+  return clamp01(edge * (0.38 + 0.42 * n + 0.32 * wave) + highlight * edge * 0.52)
+}
+
+const BAYER_4 = [
+  0 / 16, 8 / 16, 2 / 16, 10 / 16,
+  12 / 16, 4 / 16, 14 / 16, 6 / 16,
+  3 / 16, 11 / 16, 1 / 16, 9 / 16,
+  15 / 16, 7 / 16, 13 / 16, 5 / 16,
+]
+
+const bayer4 = (x: number, y: number): number => BAYER_4[(x & 3) + (y & 3) * 4] ?? 0
+
 export function ShaderMount({
   fragmentShader,
   width,
@@ -120,7 +204,7 @@ export function ShaderMount({
     const canvas = canvasRef.current
     if (!canvas) return
 
-    const dpr = Math.max(2, Math.min(window.devicePixelRatio || 1, 3))
+    const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 3))
     canvas.width = Math.max(1, Math.round(width * dpr))
     canvas.height = Math.max(1, Math.round(height * dpr))
 
@@ -187,6 +271,7 @@ export function ShaderMount({
         const shapeLoc = gl.getUniformLocation(program, 'u_shape')
         const scaleLoc = gl.getUniformLocation(program, 'u_scale')
         const pxSizeLoc = gl.getUniformLocation(program, 'u_pxSize')
+        const dprLoc = gl.getUniformLocation(program, 'u_dpr')
         const colorLoc = gl.getUniformLocation(program, 'u_color')
         const backLoc = gl.getUniformLocation(program, 'u_colorBack')
 
@@ -224,6 +309,7 @@ export function ShaderMount({
           if (shapeLoc) gl.uniform1f(shapeLoc, target.shape)
           if (scaleLoc) gl.uniform1f(scaleLoc, curr.scale)
           if (pxSizeLoc) gl.uniform1f(pxSizeLoc, target.pxSize)
+          if (dprLoc) gl.uniform1f(dprLoc, canvas.width / Math.max(width, 1))
           if (colorLoc) gl.uniform4f(colorLoc, curr.color[0], curr.color[1], curr.color[2], curr.color[3])
           if (backLoc) {
             gl.uniform4f(
@@ -260,7 +346,9 @@ export function ShaderMount({
       }
     }
 
-    // Animated Canvas 2D graceful fallback (when WebGL context is unavailable)
+    // Animated Canvas 2D graceful fallback (when WebGL context is unavailable).
+    // Draws the same crisp Bayer-dither shapes so weak/blocked GPUs still get
+    // the designed red swirl / orange sphere instead of a plain blurred blob.
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
@@ -274,6 +362,8 @@ export function ShaderMount({
       const lerpFactor = 1 - Math.exp(-dt * 9.0)
       lerpRgba(curr.color, target.color, lerpFactor)
       lerpRgba(curr.colorBack, target.colorBack, lerpFactor)
+      curr.shape += (target.shape - curr.shape) * lerpFactor
+      curr.scale += (target.scale - curr.scale) * lerpFactor
 
       const paused = isMotionPaused()
       if (!paused) {
@@ -282,40 +372,45 @@ export function ShaderMount({
 
       const w = canvas.width
       const h = canvas.height
+      const canvasDpr = w / Math.max(width, 1)
       ctx.clearRect(0, 0, w, h)
-      const cx = w / 2
-      const cy = h / 2
-      const pulse = paused ? 1 : 0.86 + 0.14 * Math.sin(animPhase * 3.4)
-      const radius = Math.min(w, h) * 0.42 * pulse
-      const r = Math.round(curr.color[0] * 255)
-      const g = Math.round(curr.color[1] * 255)
-      const b = Math.round(curr.color[2] * 255)
-      const orbitAngle = animPhase * 2.9
 
-      const grad = ctx.createRadialGradient(
-        cx + Math.cos(orbitAngle) * radius * 0.34,
-        cy + Math.sin(orbitAngle) * radius * 0.34,
-        radius * 0.08,
-        cx,
-        cy,
-        radius
-      )
-      grad.addColorStop(0, `rgba(255, 245, 225, ${curr.color[3]})`)
-      grad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, ${curr.color[3]})`)
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`)
+      const back = curr.colorBack
+      if (back[3] > 0.001) {
+        ctx.fillStyle = `rgba(${Math.round(back[0] * 255)}, ${Math.round(back[1] * 255)}, ${Math.round(back[2] * 255)}, ${back[3]})`
+        ctx.fillRect(0, 0, w, h)
+      }
 
-      ctx.fillStyle = grad
-      ctx.beginPath()
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2)
-      ctx.fill()
+      let cell = Math.max(1, Math.floor((target.pxSize > 0 ? target.pxSize : 2) * canvasDpr))
+      const maxCells = 40
+      if (Math.max(w, h) / cell > maxCells) {
+        cell *= Math.ceil(Math.max(w, h) / cell / maxCells)
+      }
+      const aspect = w / Math.max(h, 1)
+      const scale = Math.max(curr.scale, 0.2)
+      const [r, g, b, a] = curr.color
 
-      if (target.shape > 1.5) {
-        ctx.strokeStyle = `rgba(255, 242, 225, ${curr.color[3] * 0.72})`
-        ctx.lineWidth = Math.max(1.5, Math.min(w, h) * 0.09)
-        ctx.lineCap = 'round'
-        ctx.beginPath()
-        ctx.arc(cx, cy, radius * 0.62, orbitAngle, orbitAngle + Math.PI * 1.15)
-        ctx.stroke()
+      for (let y = 0; y * cell < h; y += 1) {
+        for (let x = 0; x * cell < w; x += 1) {
+          const ux = ((x + 0.5) * cell) / w
+          const uy = ((y + 0.5) * cell) / h
+          const px = ((ux - 0.5) * 2 * aspect) / scale
+          const py = ((uy - 0.5) * 2) / scale
+          const field = shapeField2D(px, py, target.shape, animPhase)
+          const threshold = bayer4(x, y)
+          const dither = field > threshold * 0.82 + 0.04 ? 1 : 0
+          const core = smoothRise(0.24, 0.66, field) * 0.26
+          const alpha = Math.min(1, Math.max(dither, core)) * a
+          if (alpha <= 0.01) {
+            continue
+          }
+          const shade = Math.min(0.55, field * 0.35)
+          const cr = Math.round((r + (1 - r) * shade) * 255)
+          const cg = Math.round((g + (0.94 - g) * shade) * 255)
+          const cb = Math.round((b + (0.84 - b) * shade) * 255)
+          ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${alpha})`
+          ctx.fillRect(x * cell, y * cell, cell, cell)
+        }
       }
 
       if (!paused && !document.hidden) {

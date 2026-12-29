@@ -117,6 +117,7 @@ const AttachmentItem = ({
       size={item.file.size}
       status={status}
       local={local}
+      compact
       error={error}
       onRetry={retry}
       onRemove={onRemove}

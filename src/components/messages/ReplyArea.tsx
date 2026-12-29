@@ -11,7 +11,7 @@ import {
   type Source,
   type Step,
 } from '../../services/chat/view.js'
-import { Loader } from '@/components/ui/loader.js'
+import { LivePhaseLoader } from '@/components/ui/LivePhaseLoader.js'
 import { TextShimmer } from '@/components/ui/TextShimmer.js'
 import { InteractiveProvider } from './InteractiveCards.js'
 import { ActivityTimeline } from './timeline/ActivityTimeline.js'
@@ -56,8 +56,7 @@ export const ReplyArea = memo(function ReplyArea({
     hasThinking &&
     !hasResponse &&
     (view.steps.length === 0 || lastStep?.type === 'thinking')
-  const loaderColor = isThinkingActive ? '#ef4444' : '#f97316'
-  const loaderShape = isThinkingActive ? 'swirl' : 'sphere'
+  const loaderPhase = isThinkingActive ? 'thinking' : 'responding'
   const liveRowLabel = hasResponse ? t('messageResponding') : liveStatus.title
 
   if (view.steps.length === 0 && !streaming) {
@@ -74,6 +73,7 @@ export const ReplyArea = memo(function ReplyArea({
             variant={variant}
             liveTitle={liveStatus.title}
             thinkingEnabled={hasThinking}
+            thinkingActive={isThinkingActive}
             thinkingReason={hasThinking ? thinkingReason : undefined}
             messageId={message.id}
             outcome={message.error ? 'failed' : message.status === 'stopped' ? 'cancelled' : undefined}
@@ -90,15 +90,9 @@ export const ReplyArea = memo(function ReplyArea({
         ) : null}
         {streaming && view.steps.length === 0 ? (
           <div className={styles.liveRow} aria-live="polite" data-phase={isThinkingActive ? 'thinking' : 'responding'}>
-            <Loader
-              size="sm"
-              width={20}
-              height={20}
-              shape={loaderShape}
-              variant="dither"
-              speed={isThinkingActive ? 1.2 : 1.05}
-              color={loaderColor}
-              aria-label={liveRowLabel}
+            <LivePhaseLoader
+              phase={loaderPhase}
+              size={22}
               className={styles.liveOrb}
             />
             <TextShimmer className={styles.liveLabel} text={liveRowLabel} active />

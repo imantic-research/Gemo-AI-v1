@@ -12,6 +12,8 @@ import { UserMessage } from '../components/messages/UserMessage.js'
 import { TurnScrubber } from '../components/messages/TurnScrubber.js'
 import { extractUserTurns } from '../components/messages/messageEnhancements.js'
 import { ChatInput } from '../components/chatInput/ChatInput.js'
+import { FileCard } from '../components/files/FileCard.js'
+import { LivePhaseLoader } from '../components/ui/LivePhaseLoader.js'
 import { enqueueQueuedSend } from '../services/chat/store/sendQueue.js'
 import { interactiveCardsOf, type InteractiveSpec } from '../services/chat/interactive.js'
 import { buildReplyView, type Source } from '../services/chat/view.js'
@@ -221,6 +223,63 @@ const Harness = () => {
         <MarkdownPolishHarness />
       </Section>
 
+      <Section title="19 · Live phase loader — thinking red swirl / responding orange sphere (crisp dither)">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+            <LivePhaseLoader phase="thinking" size={22} /> Thinking
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+            <LivePhaseLoader phase="responding" size={22} /> Responding
+          </span>
+          <LivePhaseLoader phase="thinking" size={48} />
+          <LivePhaseLoader phase="responding" size={48} />
+        </div>
+      </Section>
+
+      <Section title="20 · Attachment cards — rich format previews (composer compact · chat)">
+        <div style={{ display: 'grid', gap: 14 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {[
+              ['design-spec.pdf', 2_411_520],
+              ['notes.md', 18_204],
+              ['budget.xlsx', 94_120],
+              ['report.docx', 312_880],
+              ['slides.pptx', 1_820_400],
+              ['bundle.zip', 7_310_004],
+              ['index.tsx', 6_512],
+              ['data.json', 2_048],
+              ['photo.png', 901_122],
+              ['clip.mp4', 18_400_000],
+            ].map(([name, size]) => (
+              <FileCard
+                key={name as string}
+                compact
+                name={name as string}
+                size={size as number}
+                onPreview={() => {}}
+                onRemove={() => {}}
+              />
+            ))}
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            {[
+              ['contract.pdf', 1_204_888],
+              ['research.md', 44_820],
+              ['metrics.csv', 12_980],
+              ['archive.rar', 32_120_000],
+            ].map(([name, size]) => (
+              <FileCard
+                key={name as string}
+                name={name as string}
+                size={size as number}
+                onPreview={() => {}}
+                onRemove={() => {}}
+              />
+            ))}
+          </div>
+        </div>
+      </Section>
+
       <div style={{ height: 80 }} />
     </div>
   )
@@ -402,6 +461,7 @@ const VibeTimelineHarness = () => {
           variant="full"
           liveTitle="Thinking"
           thinkingEnabled
+          thinkingActive={streaming}
           thinkingReason="Working through your question · Medium"
           messageId="harness-vibe"
           outcome={undefined}

@@ -129,6 +129,12 @@
   --text-shimmer-peak-color: var(--dsw-alias-label-primary);
 }
 
+/* Live phase loader beside the timeline header label (red swirl / orange sphere). */
+.headerLoader {
+  flex: none;
+  margin-inline-end: 6px;
+}
+
 /* Live sub-status: quiet middle dot + 220ms crossfade */
 .liveSub {
   display: flex;

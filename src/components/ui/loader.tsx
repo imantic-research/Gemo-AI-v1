@@ -10,8 +10,8 @@ import {
   hexToRgba,
 } from '@/components/ui/loader-utils/shaders'
 
-type LoaderShape = 'sphere' | 'swirl' | 'ripple'
-type LoaderStyle = 'plain' | 'blur' | 'dither'
+export type LoaderShape = 'sphere' | 'swirl' | 'ripple'
+export type LoaderStyle = 'plain' | 'blur' | 'dither'
 
 const sizeConfig = {
   sm: { width: 48, height: 48 },
@@ -31,7 +31,7 @@ const shaderMap: Record<LoaderStyle, string> = {
   dither: ditherFragmentShader,
 }
 
-interface LoaderProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface LoaderProps extends React.HTMLAttributes<HTMLDivElement> {
   /** Base shape of the loader */
   shape?: LoaderShape
   /** Visual style: plain (solid), blur (soft), or dither (pixelated) */
@@ -44,6 +44,10 @@ interface LoaderProps extends React.HTMLAttributes<HTMLDivElement> {
   height?: number
   /** Animation speed multiplier */
   speed?: number
+  /** Shape scale. Smaller values add breathing room so the orb never clips. */
+  scale?: number
+  /** Dither pixel size in CSS pixels (rounded to device pixels). */
+  pxSize?: number
   /** Primary color */
   color?: string
   /** Background color */
@@ -67,6 +71,8 @@ export function Loader({
   width,
   height,
   speed = 1,
+  scale: scaleProp,
+  pxSize = 2,
   color = '#00b3ff',
   colorBack = 'transparent',
   className,
@@ -79,7 +85,10 @@ export function Loader({
 
   const fragmentShader = shaderMap[variant]
   const shapeValue = shapeMap[shape]
-  const scale = variant === 'blur' ? 0.86 : 0.94
+  // Reference geometry: 0.6 (dither/plain) and 0.52 (blur) keep the whole shape
+  // inside the canvas with a clean margin. Larger scales push the glow into the
+  // rounded clip and make the orb look cut off.
+  const scale = scaleProp ?? (variant === 'blur' ? 0.52 : 0.6)
   const usesCssVariables = color.includes('var(') || colorBack.includes('var(')
   const [cssVariableEpoch, setCssVariableEpoch] = React.useState(0)
 
@@ -110,12 +119,16 @@ export function Loader({
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     if (typeof media.addEventListener === 'function') {
       media.addEventListener('change', bumpCssVariableEpoch)
+    } else if (typeof media.addListener === 'function') {
+      media.addListener(bumpCssVariableEpoch)
     }
 
     return () => {
       observer.disconnect()
       if (typeof media.removeEventListener === 'function') {
         media.removeEventListener('change', bumpCssVariableEpoch)
+      } else if (typeof media.removeListener === 'function') {
+        media.removeListener(bumpCssVariableEpoch)
       }
     }
   }, [usesCssVariables])
@@ -129,12 +142,12 @@ export function Loader({
     return {
       u_shape: shapeValue,
       u_scale: scale,
-      u_pxSize: 2,
+      u_pxSize: Math.max(1, pxSize),
       u_colorFront: resolvedColor,
       u_color: resolvedColor,
       u_colorBack: resolvedBack,
     }
-  }, [shapeValue, scale, resolvedColor, resolvedBack])
+  }, [shapeValue, scale, pxSize, resolvedColor, resolvedBack])
 
   return (
     <ShaderMount

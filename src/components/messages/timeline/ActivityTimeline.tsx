@@ -38,6 +38,7 @@ import { useTranslate } from '../../../i18n/index.js'
 import type { Step } from '../../../services/chat/view.js'
 import type { ActivityIcon } from '../../../services/chat/activity.js'
 import { TextShimmer } from '@/components/ui/TextShimmer.js'
+import { LivePhaseLoader } from '@/components/ui/LivePhaseLoader.js'
 import { Reasoning, ReasoningTrigger, ReasoningContent } from './Reasoning.js'
 import { StackTrace } from '@/components/ai-elements/stack-trace.js'
 import { CitationStack, faviconUrl, type CitationItem } from '../../search/Citations.js'
@@ -1057,6 +1058,7 @@ export const ActivityTimeline = memo(function ActivityTimeline({
   variant,
   liveTitle,
   thinkingEnabled = false,
+  thinkingActive = false,
   thinkingReason,
   messageId,
   outcome,
@@ -1068,6 +1070,8 @@ export const ActivityTimeline = memo(function ActivityTimeline({
   variant: 'compact' | 'full'
   liveTitle?: string
   thinkingEnabled?: boolean
+  /** true while the active step is reasoning — drives the red swirl loader */
+  thinkingActive?: boolean
   thinkingReason?: string
   messageId: string
   outcome?: 'failed' | 'cancelled'
@@ -1337,6 +1341,13 @@ export const ActivityTimeline = memo(function ActivityTimeline({
             <ChevronDownIcon className={clsx(styles.headerChev, open && styles.headerChevOpen)} />
           </span>
           <span className={styles.headerTextWrap}>
+            {streaming && header.phase === 'working' ? (
+              <LivePhaseLoader
+                phase={thinkingActive ? 'thinking' : 'responding'}
+                size={20}
+                className={styles.headerLoader}
+              />
+            ) : null}
             {header.phase === 'working' ? (
               <TextShimmer
                 className={clsx(styles.headerLabel, styles.headerLive)}

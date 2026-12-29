@@ -524,7 +524,7 @@
 
 .liveOrb {
   flex: none;
-  color: #f97316;
+  align-self: center;
 }
 
 .liveLabel {

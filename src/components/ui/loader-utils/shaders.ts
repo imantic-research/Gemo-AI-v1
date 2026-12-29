@@ -42,6 +42,7 @@ uniform float u_time;
 uniform float u_shape;
 uniform float u_scale;
 uniform float u_pxSize;
+uniform float u_dpr;
 uniform vec4 u_color;
 uniform vec4 u_colorBack;
 
@@ -165,25 +166,26 @@ float bayer4x4(vec2 pos) {
 
 void main() {
   vec2 aspect = vec2(u_resolution.x / max(u_resolution.y, 1.0), 1.0);
-  vec2 p = ((v_uv - 0.5) * 2.0 * aspect) / max(u_scale, 0.2);
 
-  // Crisp pixel grid scaled cleanly so even 20x20 loaders show fluid moving pixels
+  // Dither cells use a CSS-pixel grid snapped to whole device pixels. The same
+  // loader therefore keeps identical dots on 1x, 2x and 3x displays instead of
+  // turning mushy or aliased on high-DPI phones and desktops.
   float basePx = u_pxSize > 0.5 ? u_pxSize : 2.0;
-  float minRes = min(u_resolution.x, u_resolution.y);
-  float pixelSize = clamp(basePx, 1.5, max(2.0, minRes / 16.0));
-  vec2 cell = floor(gl_FragCoord.xy / pixelSize);
-  vec2 cellUv = ((cell + 0.5) * pixelSize) / max(u_resolution, vec2(1.0));
+  float devicePx = max(1.0, floor(basePx * max(u_dpr, 1.0)));
+  vec2 cell = floor(gl_FragCoord.xy / devicePx);
+  vec2 cellUv = ((cell + 0.5) * devicePx) / max(u_resolution, vec2(1.0));
   vec2 pCell = ((cellUv - 0.5) * 2.0 * aspect) / max(u_scale, 0.2);
 
   float field = shapeField(pCell, u_time, u_shape);
   float threshold = bayer4x4(cell);
 
-  // Rich glowing core + crisp animated Bayer pixel shimmer around the edge
-  float ditherMask = step(threshold * 0.72 + 0.06, field);
-  float coreGlow = smoothstep(0.06, 0.42, field) * 0.55;
+  // Crisp animated Bayer dots with only a light warm core: sharp at 20px,
+  // rich at 120px, never a blurry blob.
+  float ditherMask = step(threshold * 0.82 + 0.04, field);
+  float coreGlow = smoothstep(0.24, 0.66, field) * 0.26;
   float alpha = clamp(max(ditherMask, coreGlow) * u_color.a, 0.0, 1.0);
 
-  vec3 fg = shadedColor(p, field, u_time);
+  vec3 fg = shadedColor(pCell, field, u_time);
   gl_FragColor = mix(u_colorBack, vec4(fg, alpha), alpha);
 }
 `
