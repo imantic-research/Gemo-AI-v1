@@ -42,13 +42,7 @@ jobs:
         if: steps.check.outputs.enabled == 'true'
         run: npm run build
 
-      - name: Deploy gemo-chat (production)
-        if: steps.check.outputs.enabled == 'true'
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          npx wrangler deploy --var "GEMO_VERSION:${VERSION}"
-
-      - name: Deploy gemo-ai-app
+      - name: Deploy gemo-ai-app (phone app worker only)
         if: steps.check.outputs.enabled == 'true'
         run: |
           VERSION=$(node -p "require('./package.json').version")

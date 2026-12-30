@@ -1,7 +1,8 @@
-// wrangler.jsonc — Gemo Cloud Worker v3.0 (gemo-chat).
+// wrangler.jsonc — Gemo Android/app Worker v3.4 (gemo-ai-app).
 //
-// الإنتاج الحي: https://gemo-chat.imanticresearch.workers.dev
-// الاسم مقصود وثابت كي لا يتغير الرابط العام أبداً («ما تخرب أي شي»)؛
+// الإنتاج: https://gemo-ai-app.imanticresearch.workers.dev
+// هذا الريبو خاص بتطبيق الهاتف (أندرويد/كاباسيتور). لا تنشر منه على
+// gemo-chat أبداً — gemo-chat ملك ريبو الويب GemoAI1 فقط.
 // الهوية الداخلية (WORKER_NAME في observability.ts) مطابقة له.
 //
 // النشر:  npm run build && npx wrangler deploy
@@ -15,7 +16,7 @@
 //   npx wrangler secret put FIREBASE_API_KEY    // اختياري: بدونه يعمل وضع الضيف
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "gemo-chat",
+  "name": "gemo-ai-app",
   "main": "worker/src/index.ts",
   "compatibility_date": "2026-12-17",
 

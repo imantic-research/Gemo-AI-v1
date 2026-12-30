@@ -162,7 +162,7 @@ try {
   check(
     'GET /version → identity from env',
     version.status === 200 &&
-      versionBody.name === 'gemo-chat' &&
+      versionBody.name === 'gemo-ai-app' &&
       versionBody.version === '2.26.0' &&
       versionBody.runtime === 'workers',
     `${versionBody.name}@${versionBody.version}`,
