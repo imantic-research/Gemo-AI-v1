@@ -4,6 +4,7 @@ import {
   signInWithRedirect,
   getRedirectResult,
   signInWithCredential,
+  GoogleAuthProvider,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile,
@@ -42,6 +43,7 @@ import {
 } from './authErrors.js'
 import { openSignIn, useSignInDialog } from '../../components/auth/signInDialogState.js'
 import { showToast } from '../../components/base/toastState.js'
+import { isNativeApp } from '../native/permissions.js'
 import { setDisplayName as setLocalDisplayName, setAvatar as setLocalAvatar } from '../settings.js'
 
 export type { LinkResult } from './authErrors.js'
@@ -189,6 +191,7 @@ export const bindAuth = (): Promise<void> =>
         resolve()
       }
     }
+    void bindNativeAuthBridge()
     void ensureFirebaseAuth()
       .then(async (auth) => {
         if (!auth) {
@@ -342,7 +345,88 @@ const runOAuthPopupSignIn = async (
   }
 }
 
-export const signInWithGoogle: AuthAction = () => runOAuthPopupSignIn('Google', googleProvider)
+/**
+ * Android WebView cannot run Google's OAuth page (Google blocks embedded
+ * user agents). On the native app we open the Worker's /auth/google bridge in
+ * the system browser (Chrome Custom Tabs), which finishes Google sign-in and
+ * returns an ID token to the app through com.imanticresearch.gemo://auth.
+ */
+const NATIVE_AUTH_SCHEME = 'com.imanticresearch.gemo://auth'
+
+const handleNativeAuthUrl = async (url: string): Promise<void> => {
+  if (!url.startsWith(NATIVE_AUTH_SCHEME)) return
+  try {
+    const { Browser } = await import('@capacitor/browser')
+    await Browser.close()
+  } catch {
+    // Browser may already be closed
+  }
+  const dialog = useSignInDialog.getState()
+  const fail = () => {
+    showToast({ key: 'authFailedGoogle', type: 'error' })
+    if (dialog.open) dialog.setFormError('authFailedGoogle')
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    fail()
+    return
+  }
+  const idToken = parsed.searchParams.get('id_token')
+  const provider = parsed.searchParams.get('provider')
+  if (!idToken || parsed.searchParams.get('error') || provider !== 'google') {
+    fail()
+    return
+  }
+  const auth = await ensureFirebaseAuth()
+  if (!auth) {
+    dialog.setFormError('authErrNotConfigured')
+    return
+  }
+  try {
+    const credential = GoogleAuthProvider.credential(idToken)
+    const result = await signInWithCredential(auth, credential)
+    setState({ status: 'signedIn', user: toGemoUser(result.user) })
+    void keepTokenFresh(result.user)
+    dialog.close()
+  } catch (error) {
+    console.warn('[auth] native Google credential exchange failed:', errorCodeOf(error))
+    fail()
+  }
+}
+
+let nativeAuthBridgeBound = false
+
+/** Listens for the system-browser Google sign-in handoff (native only). */
+export const bindNativeAuthBridge = async (): Promise<void> => {
+  if (nativeAuthBridgeBound || !isNativeApp()) return
+  nativeAuthBridgeBound = true
+  try {
+    const { App } = await import('@capacitor/app')
+    await App.addListener('appUrlOpen', ({ url }) => {
+      void handleNativeAuthUrl(url)
+    })
+  } catch (error) {
+    console.warn('[auth] native auth bridge unavailable:', errorCodeOf(error))
+  }
+}
+
+export const signInWithGoogle: AuthAction = async () => {
+  if (isNativeApp()) {
+    const dialog = useSignInDialog.getState()
+    dialog.setFormError(null)
+    try {
+      const { Browser } = await import('@capacitor/browser')
+      await Browser.open({ url: `${window.location.origin}/auth/google` })
+    } catch (error) {
+      console.warn('[auth] could not open system browser:', errorCodeOf(error))
+      dialog.setFormError('authErrUnknown')
+    }
+    return
+  }
+  await runOAuthPopupSignIn('Google', googleProvider)
+}
 
 export const signInWithApple: AuthAction = () => runOAuthPopupSignIn('Apple', appleProvider)
 

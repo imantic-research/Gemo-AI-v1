@@ -33,13 +33,8 @@ import { openSignIn } from '../components/auth/signInDialogState.js'
 import { PluginCenter } from '../components/plugins/PluginCenter.js'
 import { SkillDetailPage } from '../components/plugins/SkillDetailPage.js'
 import { SignInCard } from '../components/auth/SignInCard.js'
-import { DeviceAccessCard } from '../components/auth/DeviceAccessCard.js'
-import { isNativeApp, refreshDevicePermissions } from '../services/native/permissions.js'
-import {
-  markOnboardingSeen,
-  shouldShowFirstRunPermissions,
-  shouldShowOnboarding,
-} from '../services/native/firstRun.js'
+import { refreshDevicePermissions } from '../services/native/permissions.js'
+import { markOnboardingSeen, shouldShowOnboarding } from '../services/native/firstRun.js'
 import { SettingsPage } from '../components/settings/SettingsDialog.js'
 import { HelpPage, PrivacyPage, TermsPage } from '../components/legal/LegalPages.js'
 import { NotFoundPage } from '../components/session/NotFoundPage.js'
@@ -88,7 +83,6 @@ export const App = () => {
   const ready = useChatStore((state) => state.ready)
   // New users see the onboarding tour once; every later launch opens directly.
   const [showOnboarding, setShowOnboarding] = useState(() => shouldShowOnboarding())
-  const [showPermissions, setShowPermissions] = useState(false)
   const initError = useChatStore((state) => state.initError)
   const saveError = useChatStore((state) => Object.values(state.sessionSaveErrors).some(Boolean))
   const importingHistory = useChatStore((state) => state.importingHistory)
@@ -221,12 +215,11 @@ export const App = () => {
     }
   }, [page, authStatus])
 
+  // Device permissions (mic, camera, notifications) are only requested when the
+  // user taps the feature that needs them — never on launch.
   const finishOnboarding = () => {
     setShowOnboarding(false)
     markOnboardingSeen()
-    if (isNativeApp() && shouldShowFirstRunPermissions()) {
-      setShowPermissions(true)
-    }
   }
 
   return (
@@ -312,9 +305,8 @@ export const App = () => {
       {}
       {}
       <SignInCard />
-      <DeviceAccessCard open={showPermissions} onClose={() => setShowPermissions(false)} />
       <Toast />
-      {showOnboarding && !initError ? (
+      {showOnboarding && !initError && page !== 'signin' ? (
         <Onboarding
           onDone={finishOnboarding}
           onSignIn={() => {

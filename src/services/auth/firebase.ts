@@ -115,6 +115,45 @@ export const initFirebaseConfig = (): Promise<void> => {
   return configPromise
 }
 
+/** OAuth providers that Firebase has actually enabled for this project. */
+export type EnabledProviders = { google: boolean; apple: boolean }
+
+let providerProbe: Promise<EnabledProviders> | null = null
+
+/**
+ * Asks Firebase which OAuth providers are enabled, so the sign-in page never
+ * shows a button that can only fail (for example Apple when no Apple key is
+ * configured). On a network error both stay true; the real attempt reports it.
+ */
+export const probeEnabledProviders = (): Promise<EnabledProviders> => {
+  if (providerProbe) return providerProbe
+  providerProbe = (async () => {
+    const enabled = async (providerId: string): Promise<boolean> => {
+      try {
+        const response = await fetch(
+          `https://identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              providerId,
+              continueUri: `${window.location.origin}/signin`,
+            }),
+          }
+        )
+        if (!response.ok) return false
+        const data = (await response.json()) as { authUri?: unknown }
+        return typeof data.authUri === 'string' && data.authUri.length > 0
+      } catch {
+        return true
+      }
+    }
+    const [google, apple] = await Promise.all([enabled('google.com'), enabled('apple.com')])
+    return { google, apple }
+  })()
+  return providerProbe
+}
+
 let authInstance: Auth | null = null
 let persistencePromise: Promise<void> | null = null
 

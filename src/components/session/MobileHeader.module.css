@@ -7,15 +7,15 @@
   align-items: center;
   flex-shrink: 0;
   box-sizing: border-box;
-  height: calc(60px + env(safe-area-inset-top, 0px));
-  padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 6px;
+  height: calc(64px + env(safe-area-inset-top, 0px));
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 8px;
 }
 
-/* أزرار الهاتف العلوية: أهداف لمس مستديرة 44px (حد أندرويد الأدنى) بخلفية خفيفة */
+/* أزرار الهاتف العلوية: أهداف لمس مستديرة 48px (Material 3 / Android 2026) */
 .header > button {
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
 }

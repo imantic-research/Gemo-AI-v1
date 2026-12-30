@@ -47,6 +47,7 @@ import { handleProviderTest } from './providerTest';
 import { checkRateLimit } from './rateLimit';
 import { handleAdminFlags } from './routes/adminFlags';
 import { handleFlags, handleMe, handleQuota } from './routes/account';
+import { handleAuthBridge } from './routes/authBridge';
 import { handleBrowserRunRoute } from './routes/browser';
 import { handleHttpRequestRoute } from './routes/httpRequest';
 import { handleWebOpenRoute, handleWebSearchRoute } from './routes/search';
@@ -169,6 +170,11 @@ const handleRequest = async (
       const limit = await checkRateLimit(env, request, 'http-request', user?.uid);
       if (!limit.allowed) return rateLimitedResponse(limit.retryAfterSeconds);
       return await handleHttpRequestRoute(request);
+    }
+
+    // ---- System-browser sign-in bridge for the Android app ----
+    if (path === '/auth/google' && request.method === 'GET') {
+      return handleAuthBridge(env);
     }
 
     if (path === '/v1/admin/flags') {

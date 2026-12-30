@@ -73,8 +73,35 @@ const patchManifest = () => {
       'android:name=".MainActivity"\n            android:windowSoftInputMode="adjustResize"'
     )
   }
+  // Deep link used by the system-browser Google sign-in bridge (see
+  // worker/src/routes/authBridge.ts): com.imanticresearch.gemo://auth?id_token=…
+  if (!xml.includes('android:host="auth"')) {
+    xml = xml.replace(
+      '</activity>',
+      `            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.imanticresearch.gemo" android:host="auth" />
+            </intent-filter>
+        </activity>`
+    )
+  }
   writeFileSync(manifestPath, xml)
-  console.log('patched AndroidManifest.xml (permissions + adjustResize)')
+  console.log('patched AndroidManifest.xml (permissions + adjustResize + auth deep link)')
+}
+
+/** Launcher name is "Gemo" (not "app-debug"). */
+const patchAppName = () => {
+  const stringsPath = resolve(root, 'android/app/src/main/res/values/strings.xml')
+  if (!existsSync(stringsPath)) {
+    return
+  }
+  let xml = readFileSync(stringsPath, 'utf8')
+  xml = xml.replace(/(<string name="app_name">)[^<]*(<\/string>)/, '$1Gemo$2')
+  xml = xml.replace(/(<string name="title_activity_main">)[^<]*(<\/string>)/, '$1Gemo$2')
+  writeFileSync(stringsPath, xml)
+  console.log('patched strings.xml (app_name = Gemo)')
 }
 
 /**
@@ -270,6 +297,7 @@ const generateAndroid = async () => {
 
   setupFirebaseAndroid()
   patchManifest()
+  patchAppName()
   console.log('generated Android icons, adaptive foreground and splash screens from the PNG logo')
 }
 

@@ -5,7 +5,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 // chat, auth and quota keep working without any extra CORS setup.
 const config: CapacitorConfig = {
   appId: 'com.imanticresearch.gemo',
-  appName: 'Gemo AI',
+  appName: 'Gemo',
   webDir: 'dist',
   server: {
     url: 'https://gemo-chat.imanticresearch.workers.dev',

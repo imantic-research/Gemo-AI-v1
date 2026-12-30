@@ -62,6 +62,11 @@ body.motion-off .thinking-blink {
     height: 100%;
     overflow: hidden;
   }
+
+  /* 2026 phone baseline: 16px side gutter (Material compact layout margin). */
+  :root {
+    --message-list-padding-horizontal: 16px;
+  }
 }
 
 /* ---------- v1.0.7 Cross-Device Motion & Touch（PC / iPad / iPhone / Android） ----------

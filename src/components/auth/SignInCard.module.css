@@ -407,7 +407,7 @@
 
   .backButton {
     pointer-events: auto;
-    height: 40px;
+    min-height: 44px;
     background: var(--dsw-alias-bg-layer-2);
   }
 
@@ -426,7 +426,7 @@
     width: 100%;
     max-width: 440px;
     margin: 0 auto;
-    padding: calc(76px + env(safe-area-inset-top, 0px)) 24px
+    padding: calc(76px + env(safe-area-inset-top, 0px)) 20px
       calc(28px + env(safe-area-inset-bottom, 0px));
     gap: 20px;
   }

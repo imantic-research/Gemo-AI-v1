@@ -1,9 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { ArrowLeft } from 'lucide-react'
 import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { useSettings } from '../../services/settings.js'
 import { useAuth, signInWithGoogle, signInWithApple, signInWithEmail } from '../../services/auth/store.js'
+import { probeEnabledProviders, type EnabledProviders } from '../../services/auth/firebase.js'
 import { useSignInDialog } from './signInDialogState.js'
 import { usePageNav } from '../../services/nav.js'
 import { Button } from '../base/Button.js'
@@ -37,6 +38,19 @@ export const SignInCard = () => {
   const authStatus = useAuth((state) => state.status)
   const page = usePageNav((state) => state.page)
   const authMode = usePageNav((state) => state.authMode)
+  const [providers, setProviders] = useState<EnabledProviders | null>(null)
+
+  // Only offer social buttons that Firebase actually has enabled.
+  useEffect(() => {
+    if (!open) return
+    let alive = true
+    void probeEnabledProviders().then((result) => {
+      if (alive) setProviders(result)
+    })
+    return () => {
+      alive = false
+    }
+  }, [open])
 
   // URL <-> state: /signin and /signup open the page (also on refresh or back);
   // leaving the route (browser Back) closes it without another navigation.
@@ -90,30 +104,38 @@ export const SignInCard = () => {
               <p className={styles.subtitle}>{t('authSubtitle')}</p>
             </div>
 
-            <div className={styles.providers}>
-              <button
-                type="button"
-                className={styles.providerButton}
-                disabled={busy}
-                onClick={() => void signInWithGoogle()}
-              >
-                <GoogleMark />
-                <span>{mode === 'signup' ? t('authContinueGoogleSignup') : t('authContinueGoogle')}</span>
-              </button>
-              <button
-                type="button"
-                className={styles.providerButton}
-                disabled={busy}
-                onClick={() => void signInWithApple()}
-              >
-                <AppleMark />
-                <span>{mode === 'signup' ? t('authContinueAppleSignup') : t('authContinueApple')}</span>
-              </button>
-            </div>
+            {providers?.google === false && providers.apple !== true ? null : (
+              <div className={styles.providers}>
+                {providers?.google !== false ? (
+                  <button
+                    type="button"
+                    className={styles.providerButton}
+                    disabled={busy}
+                    onClick={() => void signInWithGoogle()}
+                  >
+                    <GoogleMark />
+                    <span>{mode === 'signup' ? t('authContinueGoogleSignup') : t('authContinueGoogle')}</span>
+                  </button>
+                ) : null}
+                {providers?.apple === true ? (
+                  <button
+                    type="button"
+                    className={styles.providerButton}
+                    disabled={busy}
+                    onClick={() => void signInWithApple()}
+                  >
+                    <AppleMark />
+                    <span>{mode === 'signup' ? t('authContinueAppleSignup') : t('authContinueApple')}</span>
+                  </button>
+                ) : null}
+              </div>
+            )}
 
-            <div className={styles.divider} role="separator">
-              <span>{t('authOrEmail')}</span>
-            </div>
+            {providers?.google === false && providers.apple !== true ? null : (
+              <div className={styles.divider} role="separator">
+                <span>{t('authOrEmail')}</span>
+              </div>
+            )}
 
             <form
               className={styles.form}
