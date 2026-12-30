@@ -98,9 +98,11 @@ const handleRequest = async (
     //      secret and is served at runtime — it is never committed to git. ----
     if (path === '/v1/firebase-config' && request.method === 'GET') {
       const apiKey = env.FIREBASE_API_KEY ?? '';
+      const projectId = env.FIREBASE_PROJECT_ID || 'gemo-e647e';
       return json({
         apiKey,
-        projectId: env.FIREBASE_PROJECT_ID,
+        projectId,
+        authDomain: `${projectId}.firebaseapp.com`,
         // v3.0 — وضع الضيف الكامل: عندما لا يكون مفتاح Firebase مُعدّاً
         // يعلن السيرفر ذلك صراحة، فتدخل الواجهة «الوضع المحلي» (بلا حائط
         // تسجيل دخول) ويتولى requireAuth تعريف الضيف من الـIP. بمجرد

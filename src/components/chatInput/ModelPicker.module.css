@@ -376,106 +376,102 @@
   transition: none;
 }
 
-/* ---------- الهاتف: قائمة أصغر (خطوط وأيقونات ومسافات) مع بقاء منطقة اللمس 44px ---------- */
-@media not all and (min-width: 480px) {
+/* ---------- الهاتف: مقاسات قراءة ولمس قياسية (2026 ChatGPT / Claude) ---------- */
+@media not all and (min-width: 640px) {
   .menuSection {
-    padding: 2px 7px;
-    font-size: 9.5px;
+    padding: 6px 10px 4px;
+    font-size: 12px;
+    font-weight: 600;
   }
 
   .menuList {
-    gap: 0;
+    gap: 2px;
+    max-height: min(44dvh, 320px);
   }
 
   .menuDivider {
-    margin: 3px 6px;
+    margin: 6px 8px;
   }
 
-  .option {
-    gap: 6px;
-    min-height: 44px;
-    padding: 3px 7px;
-  }
-
+  .option,
   .optionCompact {
-    gap: 6px;
-    min-height: 44px;
-    padding: 3px 7px;
+    gap: 10px;
+    min-height: 48px;
+    padding: 8px 10px;
+    border-radius: 12px;
   }
 
   .optionName {
-    font-size: 11.5px;
-    line-height: 15px;
+    font-size: 14.5px;
+    line-height: 20px;
   }
 
   .optionDesc {
-    font-size: 9.5px;
-    line-height: 12.5px;
+    font-size: 12px;
+    line-height: 16px;
   }
 
   .effortValue {
-    font-size: 11px;
-    line-height: 15px;
+    font-size: 13px;
+    line-height: 18px;
   }
 
   .optionCheck {
-    width: 14px;
-    height: 14px;
+    width: 18px;
+    height: 18px;
   }
 
   .checkDraw {
-    width: 12px;
-    height: 12px;
+    width: 16px;
+    height: 16px;
   }
 
   .rowChevron {
-    width: 12px;
-    height: 12px;
+    width: 16px;
+    height: 16px;
   }
 
   .switch {
-    width: 30px;
-    height: 17px;
+    width: 40px;
+    height: 22px;
   }
 
   .switchKnob {
-    top: 2.5px;
-    left: 2.5px;
-    width: 12px;
-    height: 12px;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
   }
 
   .switchOn .switchKnob {
-    transform: translateX(13px);
+    transform: translateX(18px);
   }
 
   :global([dir='rtl']) .switchKnob {
     left: auto;
-    right: 2.5px;
+    right: 3px;
   }
 
   :global([dir='rtl']) .switchOn .switchKnob {
-    transform: translateX(-13px);
+    transform: translateX(-18px);
   }
 }
 
-/* شاشات ضيقة جدًا: خطوط ومسافات أصغر بدقة بلا تكبير يسبب قص */
+/* شاشات ضيقة جدًا (<360px): تحافظ على أهداف لمس 44px ووضوح النص */
 @media not all and (min-width: 360px) {
-  .menuSection {
-    padding: 2px 6px;
+  .option,
+  .optionCompact {
+    min-height: 44px;
+    padding: 6px 8px;
   }
 
   .optionName {
-    font-size: 11px;
-    line-height: 15px;
+    font-size: 13.5px;
+    line-height: 19px;
   }
 
   .optionDesc {
-    font-size: 9px;
-    line-height: 12px;
-  }
-
-  .optionCompact {
-    min-height: 40px;
+    font-size: 11.5px;
+    line-height: 15px;
   }
 }

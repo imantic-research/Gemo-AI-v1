@@ -1,7 +1,7 @@
 {
-  "name": "Gemo AI",
+  "name": "Gemo",
   "short_name": "Gemo",
-  "description": "Gemo AI — your AI chat workspace.",
+  "description": "Gemo — Calm, capable conversational AI workspace built for every screen.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

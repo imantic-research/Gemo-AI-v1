@@ -1,12 +1,59 @@
 :root {
-  --message-list-max-width: 840px;
+  /* 2026 global device sizing tokens (Material 3 / Apple HIG / Foldable / Desktop). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --touch-target-min: 44px;
+  --message-list-max-width: 820px;
   --message-list-padding-horizontal: 44px;
 }
 
-@media (max-width: 1023px) {
+/* Desktop (1200–1439px) */
+@media (max-width: 1439px) {
   :root {
-    --message-list-max-width: 712px;
-    --message-list-padding-horizontal: 36px;
+    --message-list-max-width: 780px;
+    --message-list-padding-horizontal: 40px;
+  }
+}
+
+/* Tablet (840–1199px) */
+@media (max-width: 1199px) {
+  :root {
+    --message-list-max-width: 740px;
+    --message-list-padding-horizontal: 32px;
+  }
+}
+
+/* Foldables & large phones (600–839px) */
+@media (max-width: 839px) {
+  :root {
+    --message-list-max-width: 680px;
+    --message-list-padding-horizontal: 24px;
+  }
+}
+
+/* Standard phones (360–599px) */
+@media (max-width: 599px) {
+  :root {
+    --message-list-max-width: 100%;
+    --message-list-padding-horizontal: 16px;
+  }
+}
+
+/* Compact phones (< 360px) */
+@media (max-width: 359px) {
+  :root {
+    --message-list-padding-horizontal: 12px;
+  }
+}
+
+/* Prevent iOS Safari auto-zoom on focused form inputs on touch devices. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
   }
 }
 

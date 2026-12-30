@@ -8,7 +8,7 @@ import { GoogleGenAI } from '@google/genai'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.env.PORT || 3000)
-const APP_VERSION = '2.25.0-studio'
+const APP_VERSION = '3.3.0'
 
 let cachedClientKey = ''
 let cachedGeminiClient: GoogleGenAI | null = null
@@ -378,10 +378,12 @@ async function startServer() {
 
   app.get('/v1/firebase-config', (_req, res) => {
     const apiKey = process.env.FIREBASE_API_KEY?.trim() || DEFAULT_FIREBASE_CLIENT_KEY
+    const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || 'gemo-e647e'
     res.setHeader('Cache-Control', 'no-store')
     res.json({
       apiKey,
-      projectId: process.env.FIREBASE_PROJECT_ID?.trim() || 'gemo-e647e',
+      projectId,
+      authDomain: process.env.FIREBASE_AUTH_DOMAIN?.trim() || `${projectId}.firebaseapp.com`,
       localGuestMode: !apiKey,
     })
   })

@@ -33,7 +33,6 @@ import { openSignIn } from '../components/auth/signInDialogState.js'
 import { PluginCenter } from '../components/plugins/PluginCenter.js'
 import { SkillDetailPage } from '../components/plugins/SkillDetailPage.js'
 import { SignInCard } from '../components/auth/SignInCard.js'
-import { refreshDevicePermissions } from '../services/native/permissions.js'
 import { markOnboardingSeen, shouldShowOnboarding } from '../services/native/firstRun.js'
 import { SettingsPage } from '../components/settings/SettingsDialog.js'
 import { HelpPage, PrivacyPage, TermsPage } from '../components/legal/LegalPages.js'
@@ -127,17 +126,8 @@ export const App = () => {
     void initChat()
   }, [])
 
-  // Read the device permission state at boot and whenever the app returns.
-  useEffect(() => {
-    void refreshDevicePermissions()
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') {
-        void refreshDevicePermissions()
-      }
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [])
+  // Device permissions (mic, camera, notifications) are strictly on-demand:
+  // never queried or requested at boot, only when the user taps the feature.
 
   // update-r6 — راصد النسخة: التطبيق يكتشف نشراً جديداً (/version) عند العودة
   // إلى التبويب وكل 30 دقيقة ويُعيد التحميل بأمان (بلا بث جارٍ) — جذر

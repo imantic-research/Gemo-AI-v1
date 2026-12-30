@@ -7,6 +7,7 @@ import {
   GoogleAuthProvider,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
   updateProfile,
   deleteUser,
   linkWithPopup,
@@ -35,12 +36,12 @@ import {
 import {
   emailAuthErrorKey,
   errorCodeOf,
-  isValidEmailFormat,
   linkFailureOf,
   popupFailureToastKey,
   type LinkResult,
   type PopupProvider,
 } from './authErrors.js'
+import { formatUnauthorizedDomainHint, validateAuthForm } from './authValidation.js'
 import { openSignIn, useSignInDialog } from '../../components/auth/signInDialogState.js'
 import { showToast } from '../../components/base/toastState.js'
 import { isNativeApp } from '../native/permissions.js'
@@ -288,9 +289,11 @@ type AuthAction = () => Promise<void>
 
 const reportPopupFailure = (provider: PopupProvider, error: unknown): void => {
   const code = errorCodeOf(error)
+  const hostname =
+    typeof window !== 'undefined' ? formatUnauthorizedDomainHint(window.location.hostname) : 'this domain'
   if (code.includes('unauthorized-domain') && typeof window !== 'undefined') {
     console.warn(
-      `[auth] ${provider} popup blocked: hostname "${window.location.hostname}" is not in Firebase Authorized Domains.`
+      `[auth] ${provider} popup blocked: hostname "${hostname}" is not in Firebase Authorized Domains.`
     )
   } else if (code && !code.includes('popup-closed-by-user') && !code.includes('cancelled-popup-request')) {
     console.warn(`[auth] ${provider} popup sign-in failed:`, code)
@@ -300,7 +303,10 @@ const reportPopupFailure = (provider: PopupProvider, error: unknown): void => {
     showToast({ key, type: 'error' })
     const dialog = useSignInDialog.getState()
     if (dialog.open) {
-      dialog.setFormError(key)
+      dialog.setFormError(
+        key,
+        code.includes('unauthorized-domain') ? `Domain: ${hostname}` : null
+      )
     }
   }
 }
@@ -722,12 +728,14 @@ export const signInWithEmail: AuthAction = async () => {
   if (dialog.busy) return
   const email = dialog.email.trim()
   const password = dialog.password
-  if (!isValidEmailFormat(email) || password.length < 6) {
-    dialog.setFormError('authEmailFormInvalid')
+  const validation = validateAuthForm(dialog.mode, email, password)
+  if (!validation.ok) {
+    dialog.setFormError(validation.formError)
     return
   }
   dialog.setBusy(true)
   dialog.setFormError(null)
+  dialog.setResetSent(false)
   const auth = await ensureFirebaseAuth()
   if (!auth) {
     dialog.setBusy(false)
@@ -735,6 +743,11 @@ export const signInWithEmail: AuthAction = async () => {
     return
   }
   try {
+    if (dialog.mode === 'reset') {
+      await sendPasswordResetEmail(auth, email)
+      dialog.setResetSent(true)
+      return
+    }
     if (dialog.mode === 'signup') {
       const credential = await createUserWithEmailAndPassword(auth, email, password)
       const name = dialog.name.trim()
@@ -756,10 +769,15 @@ export const signInWithEmail: AuthAction = async () => {
     dialog.close()
   } catch (error) {
     const code = errorCodeOf(error)
+    const hostname =
+      typeof window !== 'undefined' ? formatUnauthorizedDomainHint(window.location.hostname) : 'this domain'
     if (code.includes('unauthorized-domain') && typeof window !== 'undefined') {
-      console.warn(`[auth] unauthorized domain: ${window.location.hostname}`)
+      console.warn(`[auth] unauthorized domain: ${hostname}`)
     }
-    dialog.setFormError(emailAuthErrorKey(code))
+    dialog.setFormError(
+      emailAuthErrorKey(code),
+      code.includes('unauthorized-domain') ? `Domain: ${hostname}` : null
+    )
   } finally {
     dialog.setBusy(false)
   }

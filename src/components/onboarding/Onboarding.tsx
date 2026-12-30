@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, Cloud, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Check, Cloud, Lock } from 'lucide-react'
 import { useTranslate } from '../../i18n/index.js'
 import styles from './Onboarding.module.css'
 
 const APP_ICON = new URL('../../assets/appicon-512.png', import.meta.url).href
 
 /**
- * First-run onboarding — quiet, editorial welcome in the spirit of Claude and
- * ChatGPT: one clear idea per slide, generous whitespace, product-like visual
- * mock instead of decorative clutter. Shown once (flag in services/native/firstRun.ts).
+ * First-run onboarding — calm, editorial welcome inspired by Claude and ChatGPT.
+ * One clear thought per step, generous whitespace, hairline structure, zero
+ * decorative clutter, and zero permission prompts on launch.
  */
 export const Onboarding = ({
   onDone,
@@ -36,12 +36,17 @@ export const Onboarding = ({
     return () => window.removeEventListener('keydown', onKey)
   }, [go, index])
 
+  const stepTitle =
+    index === 0 ? t('onboardTitle1') : index === 1 ? t('onboardTitle2') : t('onboardTitle3')
+  const stepBody =
+    index === 0 ? t('onboardBody1') : index === 1 ? t('onboardBody2') : t('onboardBody3')
+
   return (
     <div
       className={styles.page}
       role="dialog"
       aria-modal="true"
-      aria-label={t('onboardTitle1')}
+      aria-labelledby="gemo-onboarding-title"
       onTouchStart={(event) => {
         const point = event.touches[0]
         touch.current = point ? { x: point.clientX, y: point.clientY } : null
@@ -62,109 +67,127 @@ export const Onboarding = ({
           <img className={styles.brandIcon} src={APP_ICON} alt="" draggable={false} />
           <span className={styles.brandName}>Gemo</span>
         </div>
-        {!last ? (
-          <button type="button" className={styles.skip} onClick={onDone}>
-            {t('onboardSkip')}
-          </button>
-        ) : (
-          <span className={styles.skipSpacer} aria-hidden />
-        )}
+
+        <button
+          type="button"
+          className={styles.skip}
+          onClick={onDone}
+          style={{ visibility: last ? 'hidden' : 'visible' }}
+          tabIndex={last ? -1 : 0}
+        >
+          {t('onboardSkip')}
+        </button>
       </header>
 
       <main className={styles.stage}>
-        <div className={styles.visual} key={`visual-${index}`}>
-          {index === 0 ? (
-            <div className={styles.iconScene} aria-hidden>
-              <span className={styles.iconPlateBack} />
-              <span className={styles.iconPlate} />
-              <img className={styles.iconHero} src={APP_ICON} alt="" draggable={false} />
-            </div>
-          ) : null}
+        <div className={styles.content} key={`step-${index}`}>
+          <div className={styles.copy}>
+            <span className={styles.stepIndex} aria-hidden>
+              {`0${index + 1} / 0${total}`}
+            </span>
+            <h1 id="gemo-onboarding-title" className={styles.title}>
+              {stepTitle}
+            </h1>
+            <p className={styles.body}>{stepBody}</p>
+          </div>
 
-          {index === 1 ? (
-            <div className={styles.chatScene} aria-hidden>
-              <div className={styles.bubbleUser}>{t('onboardMockUser')}</div>
-              <div className={styles.bubbleReply}>
-                <span className={styles.replyMark}>
-                  <img src={APP_ICON} alt="" draggable={false} />
-                </span>
-                <span className={styles.replyText}>{t('onboardMockAnswer')}</span>
+          <div className={styles.preview} aria-hidden>
+            {index === 0 ? (
+              <div className={styles.editorialMark}>
+                <div className={styles.markFrame}>
+                  <img className={styles.heroIcon} src={APP_ICON} alt="" draggable={false} />
+                </div>
+                <div className={styles.capabilities}>
+                  <span>{t('onboardActionChat')}</span>
+                  <span className={styles.sep}>·</span>
+                  <span>{t('onboardActionFiles')}</span>
+                  <span className={styles.sep}>·</span>
+                  <span>Code</span>
+                  <span className={styles.sep}>·</span>
+                  <span>Research</span>
+                </div>
               </div>
-              <div className={styles.composerMock}>
-                <span className={styles.composerLine} />
-                <span className={styles.composerSend}>
-                  <ArrowRight size={14} strokeWidth={2.2} />
-                </span>
-              </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          {index === 2 ? (
-            <div className={styles.rowsScene} aria-hidden>
-              <div className={styles.rowCard}>
-                <span className={styles.rowIcon}>
-                  <Cloud size={19} strokeWidth={1.7} />
-                </span>
-                <span className={styles.rowCopy}>
-                  <span className={styles.rowTitle}>{t('onboardSyncTitle')}</span>
-                  <span className={styles.rowDesc}>{t('onboardSyncDesc')}</span>
-                </span>
+            {index === 1 ? (
+              <div className={styles.transcript}>
+                <div className={styles.transcriptRow}>
+                  <span className={styles.roleLabel}>You</span>
+                  <p className={styles.promptLine}>{t('onboardMockUser')}</p>
+                </div>
+                <div className={styles.transcriptDivider} />
+                <div className={styles.transcriptRow}>
+                  <span className={styles.roleLabel}>Gemo</span>
+                  <p className={styles.answerLine}>{t('onboardMockAnswer')}</p>
+                </div>
               </div>
-              <div className={styles.rowCard}>
-                <span className={styles.rowIcon}>
-                  <ShieldCheck size={19} strokeWidth={1.7} />
-                </span>
-                <span className={styles.rowCopy}>
-                  <span className={styles.rowTitle}>{t('onboardPrivateTitle')}</span>
-                  <span className={styles.rowDesc}>{t('onboardPrivateDesc')}</span>
-                </span>
-              </div>
-            </div>
-          ) : null}
-        </div>
+            ) : null}
 
-        <div className={styles.copy} key={`copy-${index}`}>
-          <span className={styles.eyebrow}>Gemo AI</span>
-          <h1 className={styles.title}>
-            {index === 0 ? t('onboardTitle1') : index === 1 ? t('onboardTitle2') : t('onboardTitle3')}
-          </h1>
-          <p className={styles.body}>
-            {index === 0 ? t('onboardBody1') : index === 1 ? t('onboardBody2') : t('onboardBody3')}
-          </p>
+            {index === 2 ? (
+              <div className={styles.principles}>
+                <div className={styles.principleRow}>
+                  <span className={styles.principleIcon}>
+                    <Cloud size={18} strokeWidth={1.75} />
+                  </span>
+                  <div className={styles.principleCopy}>
+                    <span className={styles.principleTitle}>{t('onboardSyncTitle')}</span>
+                    <span className={styles.principleDesc}>{t('onboardSyncDesc')}</span>
+                  </div>
+                  <Check size={16} strokeWidth={2} className={styles.principleCheck} />
+                </div>
+                <div className={styles.principleDivider} />
+                <div className={styles.principleRow}>
+                  <span className={styles.principleIcon}>
+                    <Lock size={18} strokeWidth={1.75} />
+                  </span>
+                  <div className={styles.principleCopy}>
+                    <span className={styles.principleTitle}>{t('onboardPrivateTitle')}</span>
+                    <span className={styles.principleDesc}>{t('onboardPrivateDesc')}</span>
+                  </div>
+                  <Check size={16} strokeWidth={2} className={styles.principleCheck} />
+                </div>
+              </div>
+            ) : null}
+          </div>
         </div>
       </main>
 
       <footer className={styles.footer}>
-        <div className={styles.dots} role="group" aria-label="Onboarding progress">
+        <div className={styles.progressRow} role="tablist" aria-label="Onboarding steps">
           {Array.from({ length: total }, (_, dot) => (
             <button
               key={dot}
               type="button"
-              className={dot === index ? styles.dotActive : styles.dot}
-              aria-label={`${dot + 1} / ${total}`}
-              aria-current={dot === index ? 'step' : undefined}
+              role="tab"
+              aria-selected={dot === index}
+              className={dot === index ? styles.progressBarActive : styles.progressBar}
+              aria-label={`Step ${dot + 1} of ${total}`}
               onClick={() => go(dot)}
             />
           ))}
         </div>
 
-        {last ? (
-          <>
-            <button type="button" className={styles.cta} onClick={onDone}>
-              <span>{t('onboardStart')}</span>
-            </button>
-            <div className={styles.signInRow}>
-              <span>{t('onboardHaveAccount')}</span>
-              <button type="button" className={styles.signInLink} onClick={onSignIn}>
-                {t('authSignInAction')}
+        <div className={styles.actions}>
+          {last ? (
+            <>
+              <button type="button" className={styles.ctaPrimary} onClick={onDone}>
+                <span>{t('onboardStart')}</span>
+                <ArrowRight size={17} strokeWidth={2} aria-hidden />
               </button>
-            </div>
-          </>
-        ) : (
-          <button type="button" className={styles.cta} onClick={() => go(index + 1)}>
-            <span>{t('onboardNext')}</span>
-          </button>
-        )}
+              <div className={styles.signInRow}>
+                <span>{t('onboardHaveAccount')}</span>
+                <button type="button" className={styles.signInLink} onClick={onSignIn}>
+                  {t('authSignInAction')}
+                </button>
+              </div>
+            </>
+          ) : (
+            <button type="button" className={styles.ctaPrimary} onClick={() => go(index + 1)}>
+              <span>{t('onboardNext')}</span>
+              <ArrowRight size={17} strokeWidth={2} aria-hidden />
+            </button>
+          )}
+        </div>
       </footer>
     </div>
   )

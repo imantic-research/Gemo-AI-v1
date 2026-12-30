@@ -53,7 +53,9 @@ jobs:
           cd android
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Gemo.apk
+          SRC=$(ls app/build/outputs/apk/debug/Gemo-debug.apk app/build/outputs/apk/debug/app-debug.apk 2>/dev/null | head -n 1)
+          test -n "$SRC"
+          cp "$SRC" app/build/outputs/apk/debug/Gemo.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

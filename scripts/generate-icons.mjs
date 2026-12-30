@@ -91,17 +91,27 @@ const patchManifest = () => {
   console.log('patched AndroidManifest.xml (permissions + adjustResize + auth deep link)')
 }
 
-/** Launcher name is "Gemo" (not "app-debug"). */
+/** Launcher name and APK archive name are "Gemo" (never "app-debug"). */
 const patchAppName = () => {
   const stringsPath = resolve(root, 'android/app/src/main/res/values/strings.xml')
-  if (!existsSync(stringsPath)) {
-    return
+  if (existsSync(stringsPath)) {
+    let xml = readFileSync(stringsPath, 'utf8')
+    xml = xml.replace(/(<string name="app_name">)[^<]*(<\/string>)/, '$1Gemo$2')
+    xml = xml.replace(/(<string name="title_activity_main">)[^<]*(<\/string>)/, '$1Gemo$2')
+    writeFileSync(stringsPath, xml)
+    console.log('patched strings.xml (app_name = Gemo)')
   }
-  let xml = readFileSync(stringsPath, 'utf8')
-  xml = xml.replace(/(<string name="app_name">)[^<]*(<\/string>)/, '$1Gemo$2')
-  xml = xml.replace(/(<string name="title_activity_main">)[^<]*(<\/string>)/, '$1Gemo$2')
-  writeFileSync(stringsPath, xml)
-  console.log('patched strings.xml (app_name = Gemo)')
+
+  const appBuildGradlePath = resolve(root, 'android/app/build.gradle')
+  if (existsSync(appBuildGradlePath)) {
+    let gradle = readFileSync(appBuildGradlePath, 'utf8')
+    if (!gradle.includes('archivesName = "Gemo"') && !gradle.includes("archivesName = 'Gemo'")) {
+      const baseBlock = `\nbase {\n    archivesName = "Gemo"\n}\n`
+      gradle = `${gradle.trimEnd()}\n${baseBlock}`
+      writeFileSync(appBuildGradlePath, gradle)
+      console.log('patched android/app/build.gradle (archivesName = Gemo)')
+    }
+  }
 }
 
 /**

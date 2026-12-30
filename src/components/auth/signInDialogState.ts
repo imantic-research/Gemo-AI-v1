@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { TranslationKey } from '../../i18n/index.js'
 import { replacePath } from '../../services/nav.js'
 
-type AuthMode = 'signin' | 'signup'
+type AuthMode = 'signin' | 'signup' | 'reset'
 
 type SignInDialogState = {
   open: boolean
@@ -12,6 +12,8 @@ type SignInDialogState = {
   password: string
   busy: boolean
   formError: TranslationKey | null
+  formDetail: string | null
+  resetSent: boolean
   openSignIn: (mode?: AuthMode) => void
   close: () => void
   setMode: (mode: AuthMode) => void
@@ -19,7 +21,8 @@ type SignInDialogState = {
   setEmail: (email: string) => void
   setPassword: (password: string) => void
   setBusy: (busy: boolean) => void
-  setFormError: (error: TranslationKey | null) => void
+  setFormError: (error: TranslationKey | null, detail?: string | null) => void
+  setResetSent: (sent: boolean) => void
 }
 
 const authPath = (mode: AuthMode): string => (mode === 'signup' ? '/signup' : '/signin')
@@ -42,32 +45,35 @@ export const useSignInDialog = create<SignInDialogState>((set) => ({
   password: '',
   busy: false,
   formError: null,
+  formDetail: null,
+  resetSent: false,
   openSignIn: (mode = 'signin') => {
     if (typeof location !== 'undefined' && !onAuthPath()) {
       returnPath = `${location.pathname}${location.search}` || '/'
     }
-    set({ open: true, mode, formError: null, busy: false, password: '' })
+    set({ open: true, mode, formError: null, formDetail: null, resetSent: false, busy: false, password: '' })
     if (typeof location !== 'undefined' && location.pathname !== authPath(mode)) {
       replacePath(authPath(mode))
     }
   },
   close: () => {
-    set({ open: false, formError: null })
+    set({ open: false, formError: null, formDetail: null, resetSent: false })
     if (onAuthPath()) {
       replacePath(returnPath || '/')
     }
   },
   setMode: (mode) => {
-    set({ mode, formError: null })
+    set({ mode, formError: null, formDetail: null, resetSent: false })
     if (onAuthPath()) {
       replacePath(authPath(mode))
     }
   },
-  setName: (name) => set({ name }),
-  setEmail: (email) => set({ email }),
-  setPassword: (password) => set({ password }),
+  setName: (name) => set({ name, formError: null, formDetail: null }),
+  setEmail: (email) => set({ email, formError: null, formDetail: null, resetSent: false }),
+  setPassword: (password) => set({ password, formError: null, formDetail: null }),
   setBusy: (busy) => set({ busy }),
-  setFormError: (formError) => set({ formError }),
+  setFormError: (formError, formDetail = null) => set({ formError, formDetail }),
+  setResetSent: (resetSent) => set({ resetSent }),
 }))
 
 export const openSignIn = (mode?: AuthMode) =>

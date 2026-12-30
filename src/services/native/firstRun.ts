@@ -1,3 +1,5 @@
+import { shouldSkipOnboardingFromSearch } from '../auth/authValidation.js'
+
 /**
  * First-run markers.
  *
@@ -26,7 +28,12 @@ const writeFlag = (key: string): void => {
 }
 
 /** Onboarding is new: users who already passed the old launch intro skip it. */
-export const shouldShowOnboarding = (): boolean => !readFlag(ONBOARDING_KEY) && !readFlag(INTRO_KEY)
+export const shouldShowOnboarding = (): boolean => {
+  if (typeof window !== 'undefined' && shouldSkipOnboardingFromSearch(window.location.search)) {
+    return false
+  }
+  return !readFlag(ONBOARDING_KEY) && !readFlag(INTRO_KEY)
+}
 export const markOnboardingSeen = (): void => {
   writeFlag(ONBOARDING_KEY)
   writeFlag(INTRO_KEY)

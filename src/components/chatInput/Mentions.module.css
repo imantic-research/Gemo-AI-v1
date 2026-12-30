@@ -147,45 +147,58 @@
 
 @media not all and (min-width: 480px) {
   .palette {
-    grid-auto-rows: 52px;
+    grid-auto-rows: 60px;
+    animation-name: attach-sheet-up;
   }
 
   .toolRow {
-    height: 52px;
-    gap: 6px;
-    padding: 0 8px;
+    height: 60px;
+    gap: 7px;
+    padding: 0 10px;
   }
 
   .toolIcon svg {
-    width: 17px;
-    height: 17px;
+    width: 19px;
+    height: 19px;
   }
 
   .toolName {
-    font-size: 12px;
-    line-height: 16px;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+  }
+}
+
+@keyframes attach-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
 @media not all and (min-width: 360px) {
   .palette {
-    grid-auto-rows: 56px;
+    grid-auto-rows: 62px;
   }
 
   .toolRow {
     flex-direction: column;
-    height: 56px;
+    height: 62px;
     gap: 4px;
-    padding: 6px 4px;
+    padding: 8px 6px;
   }
 
   .toolIcon svg {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
   }
 
   .toolName {
-    font-size: 10.5px;
-    line-height: 13px;
+    font-size: 12px;
+    line-height: 15px;
   }
 }

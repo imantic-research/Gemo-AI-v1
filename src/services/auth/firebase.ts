@@ -130,6 +130,10 @@ export const probeEnabledProviders = (): Promise<EnabledProviders> => {
   providerProbe = (async () => {
     const enabled = async (providerId: string): Promise<boolean> => {
       try {
+        const continueOrigin =
+          typeof window !== 'undefined' && window.location?.origin
+            ? window.location.origin
+            : `https://${FIREBASE_CONFIG.authDomain}`
         const response = await fetch(
           `https://identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`,
           {
@@ -137,18 +141,32 @@ export const probeEnabledProviders = (): Promise<EnabledProviders> => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               providerId,
-              continueUri: `${window.location.origin}/signin`,
+              continueUri: `${continueOrigin}/signin`,
             }),
           }
         )
-        if (!response.ok) return false
+        if (!response.ok) {
+          // If the preview/custom origin isn't whitelisted yet, Firebase rejects
+          // continueUri with 400. Never silently hide Google Sign-In — let the
+          // user attempt it so they receive the exact actionable error message.
+          if (providerId === 'google.com' && response.status === 400) {
+            return true
+          }
+          return false
+        }
         const data = (await response.json()) as { authUri?: unknown }
         return typeof data.authUri === 'string' && data.authUri.length > 0
       } catch {
         return true
       }
     }
-    const [google, apple] = await Promise.all([enabled('google.com'), enabled('apple.com')])
+    const appleFlag =
+      typeof import.meta !== 'undefined' &&
+      (import.meta as { env?: Record<string, unknown> }).env?.VITE_ENABLE_APPLE_SIGNIN === 'true'
+    const [google, apple] = await Promise.all([
+      enabled('google.com'),
+      appleFlag ? enabled('apple.com') : Promise.resolve(false),
+    ])
     return { google, apple }
   })()
   return providerProbe
