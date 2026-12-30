@@ -3,6 +3,7 @@ import type { TranslationKey } from '../../i18n/index.js'
 import { replacePath } from '../../services/nav.js'
 
 type AuthMode = 'signin' | 'signup' | 'reset'
+export type PendingAuthProvider = 'google' | 'apple' | 'email' | 'reset' | null
 
 type SignInDialogState = {
   open: boolean
@@ -11,6 +12,7 @@ type SignInDialogState = {
   email: string
   password: string
   busy: boolean
+  pendingProvider: PendingAuthProvider
   formError: TranslationKey | null
   formDetail: string | null
   resetSent: boolean
@@ -20,7 +22,7 @@ type SignInDialogState = {
   setName: (name: string) => void
   setEmail: (email: string) => void
   setPassword: (password: string) => void
-  setBusy: (busy: boolean) => void
+  setBusy: (busy: boolean, pendingProvider?: PendingAuthProvider) => void
   setFormError: (error: TranslationKey | null, detail?: string | null) => void
   setResetSent: (sent: boolean) => void
 }
@@ -44,6 +46,7 @@ export const useSignInDialog = create<SignInDialogState>((set) => ({
   email: '',
   password: '',
   busy: false,
+  pendingProvider: null,
   formError: null,
   formDetail: null,
   resetSent: false,
@@ -51,19 +54,42 @@ export const useSignInDialog = create<SignInDialogState>((set) => ({
     if (typeof location !== 'undefined' && !onAuthPath()) {
       returnPath = `${location.pathname}${location.search}` || '/'
     }
-    set({ open: true, mode, formError: null, formDetail: null, resetSent: false, busy: false, password: '' })
+    set({
+      open: true,
+      mode,
+      formError: null,
+      formDetail: null,
+      resetSent: false,
+      busy: false,
+      pendingProvider: null,
+      password: '',
+    })
     if (typeof location !== 'undefined' && location.pathname !== authPath(mode)) {
       replacePath(authPath(mode))
     }
   },
   close: () => {
-    set({ open: false, formError: null, formDetail: null, resetSent: false })
+    set({
+      open: false,
+      busy: false,
+      pendingProvider: null,
+      formError: null,
+      formDetail: null,
+      resetSent: false,
+    })
     if (onAuthPath()) {
       replacePath(returnPath || '/')
     }
   },
   setMode: (mode) => {
-    set({ mode, formError: null, formDetail: null, resetSent: false })
+    set({
+      mode,
+      busy: false,
+      pendingProvider: null,
+      formError: null,
+      formDetail: null,
+      resetSent: false,
+    })
     if (onAuthPath()) {
       replacePath(authPath(mode))
     }
@@ -71,7 +97,8 @@ export const useSignInDialog = create<SignInDialogState>((set) => ({
   setName: (name) => set({ name, formError: null, formDetail: null }),
   setEmail: (email) => set({ email, formError: null, formDetail: null, resetSent: false }),
   setPassword: (password) => set({ password, formError: null, formDetail: null }),
-  setBusy: (busy) => set({ busy }),
+  setBusy: (busy, pendingProvider = null) =>
+    set({ busy, pendingProvider: busy ? pendingProvider : null }),
   setFormError: (formError, formDetail = null) => set({ formError, formDetail }),
   setResetSent: (resetSent) => set({ resetSent }),
 }))

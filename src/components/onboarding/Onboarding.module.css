@@ -1,5 +1,5 @@
-/* Onboarding — quiet, high-craft editorial welcome (Claude / ChatGPT spirit).
- * Pure neutral canvas, single elevation, hairline dividers, 2026 responsive sizing. */
+/* Ultra-minimal Onboarding — calm neutral canvas, generous whitespace,
+ * one focal icon/motif + short headline + one crisp line per step. */
 
 .page {
   position: fixed;
@@ -15,15 +15,26 @@
   background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-family);
-  animation: onboardFadeIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: onboardFade 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-@keyframes onboardFadeIn {
+@keyframes onboardFade {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes stepRise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -35,27 +46,11 @@
   justify-content: space-between;
   box-sizing: border-box;
   width: 100%;
-  max-width: 1040px;
+  max-width: 1080px;
   margin: 0 auto;
   padding: calc(12px + env(safe-area-inset-top, 0px))
     max(20px, env(safe-area-inset-right, 0px)) 8px
     max(20px, env(safe-area-inset-left, 0px));
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.brandIcon {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  object-fit: contain;
-  -webkit-user-drag: none;
-  user-select: none;
 }
 
 .brandName {
@@ -93,60 +88,98 @@
   outline-offset: 2px;
 }
 
-/* ---------- Center Stage ---------- */
+/* ---------- Center stage ---------- */
 .stage {
   display: flex;
   flex: 1;
   align-items: center;
   justify-content: center;
   min-height: 0;
-  overflow-y: auto;
-  box-sizing: border-box;
-  padding: 16px max(24px, env(safe-area-inset-right, 0px)) 20px
+  padding: 16px max(24px, env(safe-area-inset-right, 0px)) 16px
     max(24px, env(safe-area-inset-left, 0px));
 }
 
 .content {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  text-align: center;
   width: 100%;
-  max-width: 520px;
-  gap: 32px;
-  animation: stepEnter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  max-width: 380px;
+  gap: 28px;
+  animation: stepRise 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-@keyframes stepEnter {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 84px;
+}
+
+.iconFrame {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 22px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-elevated);
+}
+
+.heroIcon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  object-fit: contain;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.shieldIcon {
+  color: var(--dsw-alias-label-primary);
+}
+
+.promptBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 300px;
+  height: 52px;
+  padding: 0 8px 0 18px;
+  border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-elevated);
+}
+
+.promptHint {
+  font-size: 14.5px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.promptSend {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-bg-base);
 }
 
 .copy {
   display: flex;
   flex-direction: column;
   align-items: center;
-  text-align: center;
-  gap: 12px;
-}
-
-.stepIndex {
-  font-family: var(--ds-font-family-code);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  color: var(--dsw-alias-label-tertiary);
+  gap: 10px;
 }
 
 .title {
   margin: 0;
-  max-width: 18ch;
-  font-size: clamp(1.75rem, 4.5vw, 2.625rem);
-  line-height: 1.14;
+  font-size: clamp(1.75rem, 4.5vw, 2.25rem);
+  line-height: 1.15;
   font-weight: 600;
   letter-spacing: -0.03em;
   color: var(--dsw-alias-label-primary);
@@ -155,164 +188,9 @@
 
 .body {
   margin: 0;
-  max-width: 44ch;
   font-size: clamp(0.9375rem, 1.5vw, 1.0625rem);
-  line-height: 1.6;
+  line-height: 1.45;
   color: var(--dsw-alias-label-secondary);
-  text-wrap: pretty;
-}
-
-/* ---------- Step Previews (quiet hairline surfaces, zero glass slop) ---------- */
-.preview {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-}
-
-.editorialMark {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 20px;
-}
-
-.markFrame {
-  display: grid;
-  place-items: center;
-  width: 84px;
-  height: 84px;
-  border-radius: 22px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-elevated);
-}
-
-.heroIcon {
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
-  object-fit: contain;
-  -webkit-user-drag: none;
-  user-select: none;
-}
-
-.capabilities {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.sep {
-  opacity: 0.5;
-}
-
-/* Step 2: Hairline conversation excerpt */
-.transcript {
-  width: 100%;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 16px;
-  background: var(--dsw-alias-bg-elevated);
-  overflow: hidden;
-}
-
-.transcriptRow {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 16px 20px;
-  text-align: start;
-}
-
-.transcriptDivider {
-  height: 1px;
-  background: var(--dsw-alias-border-l1);
-}
-
-.roleLabel {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.promptLine,
-.answerLine {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.55;
-}
-
-.promptLine {
-  color: var(--dsw-alias-label-primary);
-  font-weight: 500;
-}
-
-.answerLine {
-  color: var(--dsw-alias-label-secondary);
-}
-
-/* Step 3: Hairline privacy & sync rows */
-.principles {
-  width: 100%;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 16px;
-  background: var(--dsw-alias-bg-elevated);
-  overflow: hidden;
-}
-
-.principleRow {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 16px 18px;
-  text-align: start;
-}
-
-.principleDivider {
-  height: 1px;
-  margin-inline: 18px;
-  background: var(--dsw-alias-border-l1);
-}
-
-.principleIcon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  color: var(--dsw-alias-label-primary);
-}
-
-.principleCopy {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.principleTitle {
-  font-size: 14.5px;
-  line-height: 20px;
-  font-weight: 600;
-  color: var(--dsw-alias-label-primary);
-}
-
-.principleDesc {
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.principleCheck {
-  flex: none;
-  color: var(--dsw-alias-label-tertiary);
 }
 
 /* ---------- Footer ---------- */
@@ -324,7 +202,7 @@
   gap: 16px;
   box-sizing: border-box;
   width: 100%;
-  max-width: 440px;
+  max-width: 380px;
   margin: 0 auto;
   padding: 12px max(20px, env(safe-area-inset-right, 0px))
     calc(20px + env(safe-area-inset-bottom, 0px))
@@ -353,8 +231,8 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  height: 3px;
-  width: 16px;
+  height: 4px;
+  width: 8px;
   border-radius: 999px;
   background: var(--dsw-alias-border-l3);
   transform: translate(-50%, -50%);
@@ -362,7 +240,7 @@
 }
 
 .progressBarActive::after {
-  width: 28px;
+  width: 24px;
   background: var(--dsw-alias-label-primary);
 }
 
@@ -377,7 +255,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
 }
 
@@ -398,7 +276,7 @@
   letter-spacing: -0.01em;
   cursor: pointer;
   white-space: nowrap;
-  transition: opacity 160ms ease, transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 160ms ease, transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .ctaPrimary:hover {
@@ -420,8 +298,8 @@
   justify-content: center;
   flex-wrap: wrap;
   gap: 4px;
+  min-height: 44px;
   font-size: 14px;
-  line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -429,7 +307,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 0 10px;
+  padding: 0 8px;
   border-radius: 8px;
   font-size: 14px;
   font-weight: 600;
@@ -447,43 +325,6 @@
 .signInLink:focus-visible {
   outline: 2px solid var(--dsw-alias-brand-primary);
   outline-offset: 2px;
-}
-
-/* ---------- 2026 Short & Compact phones ---------- */
-@media (max-height: 700px) {
-  .content {
-    gap: 20px;
-  }
-
-  .markFrame {
-    width: 68px;
-    height: 68px;
-    border-radius: 18px;
-  }
-
-  .heroIcon {
-    width: 44px;
-    height: 44px;
-  }
-
-  .transcriptRow,
-  .principleRow {
-    padding: 12px 14px;
-  }
-
-  .ctaPrimary {
-    min-height: 48px;
-  }
-}
-
-@media (max-width: 359px) {
-  .stage {
-    padding-inline: 16px;
-  }
-
-  .footer {
-    padding-inline: 16px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

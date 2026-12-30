@@ -1,0 +1,55 @@
+name: Deploy Cloudflare Workers
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || '6778bba84f19a93209f036fc9d7c5baf' }}
+    steps:
+      - name: Check Cloudflare token availability
+        id: check
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::CLOUDFLARE_API_TOKEN secret is not set — skipping automatic deploy."
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Node 24
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.check.outputs.enabled == 'true'
+        run: npm ci --no-audit --no-fund
+
+      - name: Build web bundle
+        if: steps.check.outputs.enabled == 'true'
+        run: npm run build
+
+      - name: Deploy gemo-chat (production)
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          npx wrangler deploy --var "GEMO_VERSION:${VERSION}"
+
+      - name: Deploy gemo-ai-app
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          npx wrangler deploy --name gemo-ai-app --var "GEMO_VERSION:${VERSION}"

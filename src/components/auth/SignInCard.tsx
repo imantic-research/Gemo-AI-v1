@@ -3,24 +3,25 @@ import clsx from 'clsx'
 import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff } from 'lucide-react'
 import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { useSettings } from '../../services/settings.js'
-import { useAuth, signInWithGoogle, signInWithApple, signInWithEmail } from '../../services/auth/store.js'
+import {
+  useAuth,
+  signInWithGoogle,
+  signInWithApple,
+  signInWithEmail,
+  cancelPendingAuth,
+} from '../../services/auth/store.js'
 import { probeEnabledProviders, type EnabledProviders } from '../../services/auth/firebase.js'
 import { useSignInDialog } from './signInDialogState.js'
 import { usePageNav } from '../../services/nav.js'
-import { Button } from '../base/Button.js'
 import { GoogleMark, AppleMark } from './providerMarks.js'
 import styles from './SignInCard.module.css'
 
-const MARK_LIGHT_THEME = new URL('../../assets/brand/mark-dark.png', import.meta.url).href
-const MARK_DARK_THEME = new URL('../../assets/brand/mark-light.png', import.meta.url).href
-const SIGNIN_ART = new URL('../../assets/brand/brand-art.webp', import.meta.url).href
 const APP_ICON = new URL('../../assets/appicon-512.png', import.meta.url).href
 
 /**
- * Full-page sign-in / sign-up / password-reset screen (/signin, /signup).
- * Quiet editorial layout in the spirit of Claude & ChatGPT, with full inline
- * validation, password visibility toggle, password reset, and clear Firebase
- * error diagnostics.
+ * Minimal centered sign-in / sign-up / password-reset screen (/signin, /signup).
+ * Includes a calm, cancellable waiting state so users are never stuck if an
+ * OAuth popup, browser bridge, or network request stalls.
  */
 export const SignInCard = () => {
   const t = useTranslate()
@@ -31,6 +32,7 @@ export const SignInCard = () => {
   const email = useSignInDialog((state) => state.email)
   const password = useSignInDialog((state) => state.password)
   const busy = useSignInDialog((state) => state.busy)
+  const pendingProvider = useSignInDialog((state) => state.pendingProvider)
   const formError = useSignInDialog((state) => state.formError)
   const formDetail = useSignInDialog((state) => state.formDetail)
   const resetSent = useSignInDialog((state) => state.resetSent)
@@ -58,10 +60,24 @@ export const SignInCard = () => {
       if (!useSignInDialog.getState().open) {
         dialog.openSignIn(authMode ?? 'signin')
       } else if (authMode && useSignInDialog.getState().mode !== authMode) {
-        useSignInDialog.setState({ mode: authMode })
+        useSignInDialog.setState({
+          mode: authMode,
+          busy: false,
+          pendingProvider: null,
+          formError: null,
+          formDetail: null,
+        })
       }
     } else if (useSignInDialog.getState().open) {
-      useSignInDialog.setState({ open: false, formError: null, formDetail: null, resetSent: false })
+      cancelPendingAuth()
+      useSignInDialog.setState({
+        open: false,
+        busy: false,
+        pendingProvider: null,
+        formError: null,
+        formDetail: null,
+        resetSent: false,
+      })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, authMode])
@@ -88,6 +104,28 @@ export const SignInCard = () => {
 
   const subtitleText = isReset ? t('authResetSubtitle') : t('authSubtitle')
 
+  const isOAuthWaiting = pendingProvider === 'google' || pendingProvider === 'apple'
+  const waitingTitle =
+    pendingProvider === 'google'
+      ? t('authWaitingGoogle')
+      : pendingProvider === 'apple'
+        ? t('authWaitingApple')
+        : pendingProvider === 'reset'
+          ? t('authWaitingReset')
+          : isSignup
+            ? t('authWaitingSignup')
+            : t('authWaitingEmail')
+
+  const waitingHint = isOAuthWaiting ? t('authWaitingHintOAuth') : t('authWaitingHintShort')
+
+  const handleBack = () => {
+    if (busy) {
+      cancelPendingAuth()
+      return
+    }
+    dialog.close()
+  }
+
   return (
     <div
       className={clsx(styles.page, theme === 'light' && styles.light)}
@@ -96,15 +134,39 @@ export const SignInCard = () => {
       aria-labelledby="gemo-auth-title"
     >
       <header className={styles.topBar}>
-        <button type="button" className={styles.backButton} onClick={() => dialog.close()}>
+        <button
+          type="button"
+          className={styles.backButton}
+          onClick={handleBack}
+          style={{ visibility: busy ? 'hidden' : 'visible' }}
+          tabIndex={busy ? -1 : 0}
+        >
           <ArrowLeft size={18} strokeWidth={2} aria-hidden />
           <span>{t('authBack')}</span>
         </button>
       </header>
 
-      <div className={styles.layout}>
-        <section className={styles.panel}>
-          <div className={styles.stage}>
+      <main className={styles.main}>
+        {busy ? (
+          <section className={styles.waitingCard} role="status" aria-live="polite">
+            <div className={styles.brandMark}>
+              <img className={styles.appIcon} src={APP_ICON} alt="" draggable={false} />
+            </div>
+            <div className={styles.spinner} aria-hidden />
+            <h1 id="gemo-auth-title" className={styles.waitingTitle}>
+              {waitingTitle}
+            </h1>
+            <p className={styles.waitingHint}>{waitingHint}</p>
+            <button
+              type="button"
+              className={styles.cancelButton}
+              onClick={() => cancelPendingAuth()}
+            >
+              {t('authCancel')}
+            </button>
+          </section>
+        ) : (
+          <section className={styles.stage}>
             <div className={styles.hero}>
               <img className={styles.appIcon} src={APP_ICON} alt="" draggable={false} />
               <h1 id="gemo-auth-title" className={styles.title}>
@@ -120,26 +182,20 @@ export const SignInCard = () => {
                     <button
                       type="button"
                       className={styles.providerButton}
-                      disabled={busy}
                       onClick={() => void signInWithGoogle()}
                     >
                       <GoogleMark />
-                      <span>
-                        {isSignup ? t('authContinueGoogleSignup') : t('authContinueGoogle')}
-                      </span>
+                      <span>{t('authContinueGoogle')}</span>
                     </button>
                   ) : null}
                   {providers?.apple === true ? (
                     <button
                       type="button"
                       className={styles.providerButton}
-                      disabled={busy}
                       onClick={() => void signInWithApple()}
                     >
                       <AppleMark />
-                      <span>
-                        {isSignup ? t('authContinueAppleSignup') : t('authContinueApple')}
-                      </span>
+                      <span>{t('authContinueApple')}</span>
                     </button>
                   ) : null}
                 </div>
@@ -257,22 +313,13 @@ export const SignInCard = () => {
                 </div>
               ) : null}
 
-              <Button
-                type="submit"
-                variant="primary"
-                size="l"
-                block
-                disabled={busy}
-                className={styles.submit}
-              >
-                {busy
-                  ? t('authWorking')
-                  : isReset
-                    ? t('authResetSubmit')
-                    : isSignup
-                      ? t('authCreateAccountEmail')
-                      : t('authSignInEmail')}
-              </Button>
+              <button type="submit" className={styles.submit}>
+                {isReset
+                  ? t('authResetSubmit')
+                  : isSignup
+                    ? t('authCreateAccountEmail')
+                    : t('authSignInEmail')}
+              </button>
             </form>
 
             <div className={styles.switchMode}>
@@ -308,18 +355,9 @@ export const SignInCard = () => {
                 </>
               )}
             </div>
-          </div>
-        </section>
-
-        <aside className={styles.art} aria-hidden>
-          <img className={styles.artImage} src={SIGNIN_ART} alt="" draggable={false} />
-          <div className={styles.artFade} />
-          <span className={styles.artMark}>
-            <img className={styles.iconLight} src={MARK_LIGHT_THEME} alt="" draggable={false} />
-            <img className={styles.iconDark} src={MARK_DARK_THEME} alt="" draggable={false} />
-          </span>
-        </aside>
-      </div>
+          </section>
+        )}
+      </main>
     </div>
   )
 }

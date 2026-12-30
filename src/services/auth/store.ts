@@ -311,16 +311,61 @@ const reportPopupFailure = (provider: PopupProvider, error: unknown): void => {
   }
 }
 
+/** Monotonic counter so cancelled/superseded attempts can never overwrite UI state. */
+let activeAttemptId = 0
+let nativeFinishTimer: ReturnType<typeof setTimeout> | null = null
+
+const clearNativeFinishTimer = () => {
+  if (nativeFinishTimer) {
+    clearTimeout(nativeFinishTimer)
+    nativeFinishTimer = null
+  }
+}
+
+const withAuthTimeout = <T>(promise: Promise<T>, ms: number, code: string): Promise<T> =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(Object.assign(new Error(code), { code }))
+    }, ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        clearTimeout(timer)
+        reject(error)
+      }
+    )
+  })
+
+/** Immediately cancels any in-flight sign-in attempt so the user can retry without getting stuck. */
+export const cancelPendingAuth = (): void => {
+  activeAttemptId += 1
+  clearNativeFinishTimer()
+  const dialog = useSignInDialog.getState()
+  dialog.setBusy(false)
+  dialog.setFormError(null)
+  if (isNativeApp()) {
+    void import('@capacitor/browser')
+      .then(({ Browser }) => Browser.close())
+      .catch(() => undefined)
+  }
+}
+
 const runOAuthPopupSignIn = async (
   providerName: PopupProvider,
   createProvider: () => AuthProvider
 ): Promise<void> => {
   const dialog = useSignInDialog.getState()
   if (dialog.busy) return
-  dialog.setBusy(true)
+  const attemptId = ++activeAttemptId
+  const pendingKey = providerName === 'Google' ? 'google' : providerName === 'Apple' ? 'apple' : 'google'
+  dialog.setBusy(true, pendingKey)
   dialog.setFormError(null)
   try {
     const auth = await ensureFirebaseAuth()
+    if (attemptId !== activeAttemptId) return
     if (!auth) {
       dialog.setFormError('authErrNotConfigured')
       showToast({ key: 'authErrNotConfigured', type: 'error' })
@@ -328,11 +373,17 @@ const runOAuthPopupSignIn = async (
     }
     const provider = createProvider()
     try {
-      const cred = await signInWithPopup(auth, provider)
+      const cred = await withAuthTimeout(
+        signInWithPopup(auth, provider),
+        90_000,
+        'auth/network-request-failed'
+      )
+      if (attemptId !== activeAttemptId) return
       setState({ status: 'signedIn', user: toGemoUser(cred.user) })
       void keepTokenFresh(cred.user)
       dialog.close()
     } catch (error) {
+      if (attemptId !== activeAttemptId) return
       const code = errorCodeOf(error)
       // Fallback to redirect ONLY when popup is blocked in a top-level browsing context
       if (code.includes('popup-blocked') && !isEmbeddedFrame()) {
@@ -340,6 +391,7 @@ const runOAuthPopupSignIn = async (
           await signInWithRedirect(auth, provider)
           return
         } catch (redirectError) {
+          if (attemptId !== activeAttemptId) return
           reportPopupFailure(providerName, redirectError)
           return
         }
@@ -347,7 +399,9 @@ const runOAuthPopupSignIn = async (
       reportPopupFailure(providerName, error)
     }
   } finally {
-    dialog.setBusy(false)
+    if (attemptId === activeAttemptId) {
+      useSignInDialog.getState().setBusy(false)
+    }
   }
 }
 
@@ -361,6 +415,8 @@ const NATIVE_AUTH_SCHEME = 'com.imanticresearch.gemo://auth'
 
 const handleNativeAuthUrl = async (url: string): Promise<void> => {
   if (!url.startsWith(NATIVE_AUTH_SCHEME)) return
+  clearNativeFinishTimer()
+  const attemptId = ++activeAttemptId
   try {
     const { Browser } = await import('@capacitor/browser')
     await Browser.close()
@@ -368,43 +424,55 @@ const handleNativeAuthUrl = async (url: string): Promise<void> => {
     // Browser may already be closed
   }
   const dialog = useSignInDialog.getState()
+  dialog.setBusy(true, 'google')
   const fail = () => {
     showToast({ key: 'authFailedGoogle', type: 'error' })
-    if (dialog.open) dialog.setFormError('authFailedGoogle')
-  }
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
-    fail()
-    return
-  }
-  const idToken = parsed.searchParams.get('id_token')
-  const provider = parsed.searchParams.get('provider')
-  if (!idToken || parsed.searchParams.get('error') || provider !== 'google') {
-    fail()
-    return
-  }
-  const auth = await ensureFirebaseAuth()
-  if (!auth) {
-    dialog.setFormError('authErrNotConfigured')
-    return
+    if (useSignInDialog.getState().open) useSignInDialog.getState().setFormError('authFailedGoogle')
   }
   try {
+    let parsed: URL
+    try {
+      parsed = new URL(url)
+    } catch {
+      fail()
+      return
+    }
+    const idToken = parsed.searchParams.get('id_token')
+    const provider = parsed.searchParams.get('provider')
+    if (!idToken || parsed.searchParams.get('error') || provider !== 'google') {
+      fail()
+      return
+    }
+    const auth = await ensureFirebaseAuth()
+    if (attemptId !== activeAttemptId) return
+    if (!auth) {
+      dialog.setFormError('authErrNotConfigured')
+      return
+    }
     const credential = GoogleAuthProvider.credential(idToken)
-    const result = await signInWithCredential(auth, credential)
+    const result = await withAuthTimeout(
+      signInWithCredential(auth, credential),
+      25_000,
+      'auth/network-request-failed'
+    )
+    if (attemptId !== activeAttemptId) return
     setState({ status: 'signedIn', user: toGemoUser(result.user) })
     void keepTokenFresh(result.user)
-    dialog.close()
+    useSignInDialog.getState().close()
   } catch (error) {
+    if (attemptId !== activeAttemptId) return
     console.warn('[auth] native Google credential exchange failed:', errorCodeOf(error))
     fail()
+  } finally {
+    if (attemptId === activeAttemptId) {
+      useSignInDialog.getState().setBusy(false)
+    }
   }
 }
 
 let nativeAuthBridgeBound = false
 
-/** Listens for the system-browser Google sign-in handoff (native only). */
+/** Listens for the system-browser Google sign-in handoff & close events (native only). */
 export const bindNativeAuthBridge = async (): Promise<void> => {
   if (nativeAuthBridgeBound || !isNativeApp()) return
   nativeAuthBridgeBound = true
@@ -416,17 +484,43 @@ export const bindNativeAuthBridge = async (): Promise<void> => {
   } catch (error) {
     console.warn('[auth] native auth bridge unavailable:', errorCodeOf(error))
   }
+  try {
+    const { Browser } = await import('@capacitor/browser')
+    await Browser.addListener('browserFinished', () => {
+      // Give the deep-link handoff a short grace period before releasing busy so retry works cleanly.
+      clearNativeFinishTimer()
+      nativeFinishTimer = setTimeout(() => {
+        const dialog = useSignInDialog.getState()
+        if (dialog.busy && dialog.pendingProvider === 'google' && getState().status !== 'signedIn') {
+          activeAttemptId += 1
+          dialog.setBusy(false)
+        }
+      }, 1200)
+    })
+  } catch {
+    // Browser close event optional
+  }
 }
 
 export const signInWithGoogle: AuthAction = async () => {
   if (isNativeApp()) {
     const dialog = useSignInDialog.getState()
+    if (dialog.busy) {
+      cancelPendingAuth()
+      return
+    }
+    const attemptId = ++activeAttemptId
+    clearNativeFinishTimer()
+    dialog.setBusy(true, 'google')
     dialog.setFormError(null)
     try {
       const { Browser } = await import('@capacitor/browser')
+      if (attemptId !== activeAttemptId) return
       await Browser.open({ url: `${window.location.origin}/auth/google` })
     } catch (error) {
+      if (attemptId !== activeAttemptId) return
       console.warn('[auth] could not open system browser:', errorCodeOf(error))
+      dialog.setBusy(false)
       dialog.setFormError('authErrUnknown')
     }
     return
@@ -726,30 +820,43 @@ export const unlinkProvider = async (providerId: string): Promise<UnlinkResult> 
 export const signInWithEmail: AuthAction = async () => {
   const dialog = useSignInDialog.getState()
   if (dialog.busy) return
+  const mode = dialog.mode
   const email = dialog.email.trim()
   const password = dialog.password
-  const validation = validateAuthForm(dialog.mode, email, password)
+  const validation = validateAuthForm(mode, email, password)
   if (!validation.ok) {
     dialog.setFormError(validation.formError)
     return
   }
-  dialog.setBusy(true)
+  const attemptId = ++activeAttemptId
+  dialog.setBusy(true, mode === 'reset' ? 'reset' : 'email')
   dialog.setFormError(null)
   dialog.setResetSent(false)
   const auth = await ensureFirebaseAuth()
+  if (attemptId !== activeAttemptId) return
   if (!auth) {
     dialog.setBusy(false)
     dialog.setFormError('authErrNotConfigured')
     return
   }
   try {
-    if (dialog.mode === 'reset') {
-      await sendPasswordResetEmail(auth, email)
+    if (mode === 'reset') {
+      await withAuthTimeout(
+        sendPasswordResetEmail(auth, email),
+        25_000,
+        'auth/network-request-failed'
+      )
+      if (attemptId !== activeAttemptId) return
       dialog.setResetSent(true)
       return
     }
-    if (dialog.mode === 'signup') {
-      const credential = await createUserWithEmailAndPassword(auth, email, password)
+    if (mode === 'signup') {
+      const credential = await withAuthTimeout(
+        createUserWithEmailAndPassword(auth, email, password),
+        25_000,
+        'auth/network-request-failed'
+      )
+      if (attemptId !== activeAttemptId) return
       const name = dialog.name.trim()
       if (name) {
         try {
@@ -762,24 +869,32 @@ export const signInWithEmail: AuthAction = async () => {
       setState({ status: 'signedIn', user: toGemoUser(credential.user) })
       void keepTokenFresh(credential.user)
     } else {
-      const credential = await signInWithEmailAndPassword(auth, email, password)
+      const credential = await withAuthTimeout(
+        signInWithEmailAndPassword(auth, email, password),
+        25_000,
+        'auth/network-request-failed'
+      )
+      if (attemptId !== activeAttemptId) return
       setState({ status: 'signedIn', user: toGemoUser(credential.user) })
       void keepTokenFresh(credential.user)
     }
     dialog.close()
   } catch (error) {
+    if (attemptId !== activeAttemptId) return
     const code = errorCodeOf(error)
     const hostname =
       typeof window !== 'undefined' ? formatUnauthorizedDomainHint(window.location.hostname) : 'this domain'
     if (code.includes('unauthorized-domain') && typeof window !== 'undefined') {
       console.warn(`[auth] unauthorized domain: ${hostname}`)
     }
-    dialog.setFormError(
+    useSignInDialog.getState().setFormError(
       emailAuthErrorKey(code),
       code.includes('unauthorized-domain') ? `Domain: ${hostname}` : null
     )
   } finally {
-    dialog.setBusy(false)
+    if (attemptId === activeAttemptId) {
+      useSignInDialog.getState().setBusy(false)
+    }
   }
 }
 
