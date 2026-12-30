@@ -8,7 +8,7 @@ import { GoogleGenAI } from '@google/genai'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.env.PORT || 3000)
-const APP_VERSION = '3.3.0'
+const APP_VERSION = '3.4.0'
 
 let cachedClientKey = ''
 let cachedGeminiClient: GoogleGenAI | null = null

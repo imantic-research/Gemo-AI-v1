@@ -79,6 +79,9 @@ const replaceInFile = (rel, pattern, replacement) => {
 replaceInFile('README.md', /\*\*Current version: \d+\.\d+\.\d+\*\*/g, `**Current version: ${version}**`)
 replaceInFile('src/app/DesignHarness.tsx', /Design Harness — v\d+\.\d+\.\d+/g, `Design Harness — v${version}`)
 replaceInFile('wrangler.jsonc', /"GEMO_VERSION": "\d+\.\d+\.\d+"/g, `"GEMO_VERSION": "${version}"`)
+replaceInFile('server.ts', /const APP_VERSION = '\d+\.\d+\.\d+'/g, `const APP_VERSION = '${version}'`)
+replaceInFile('index.html', /<meta name="application-version" content="\d+\.\d+\.\d+" \/>/g, `<meta name="application-version" content="${version}" />`)
+replaceInFile('src/index.html', /<meta name="application-version" content="\d+\.\d+\.\d+" \/>/g, `<meta name="application-version" content="${version}" />`)
 
 // 4) وسم git — لا دفع، ولا فشل إن كان الوسم موجوداً
 if (makeTag) {

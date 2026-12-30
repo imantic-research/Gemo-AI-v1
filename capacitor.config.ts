@@ -1,6 +1,6 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
-// Gemo AI — Android wrapper (Capacitor).
+// Gemo — Android wrapper (Capacitor).
 // The APK loads the live Worker (same origin for the SPA and /v1 API), so
 // chat, auth and quota keep working without any extra CORS setup.
 const config: CapacitorConfig = {

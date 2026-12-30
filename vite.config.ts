@@ -4,7 +4,8 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-const buildId = '3.3.0';
+const pkgVersion = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')).version as string;
+const buildId = pkgVersion;
 
 export default defineConfig(() => {
   return {

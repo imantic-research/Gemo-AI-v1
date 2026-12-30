@@ -105,11 +105,36 @@ const patchAppName = () => {
   const appBuildGradlePath = resolve(root, 'android/app/build.gradle')
   if (existsSync(appBuildGradlePath)) {
     let gradle = readFileSync(appBuildGradlePath, 'utf8')
+    let changed = false
+
+    const pkgPath = resolve(root, 'package.json')
+    if (existsSync(pkgPath)) {
+      const version = String(JSON.parse(readFileSync(pkgPath, 'utf8')).version || '').trim()
+      const parts = version.match(/^(\d+)\.(\d+)\.(\d+)/)
+      if (parts) {
+        const versionCode =
+          Number(parts[1]) * 10000 + Number(parts[2]) * 100 + Number(parts[3])
+        if (/versionCode\s*=?\s*\d+/.test(gradle)) {
+          gradle = gradle.replace(/versionCode\s*=?\s*\d+/, `versionCode ${versionCode}`)
+          changed = true
+        }
+        if (/versionName\s*=?\s*["'][^"']*["']/.test(gradle)) {
+          gradle = gradle.replace(/versionName\s*=?\s*["'][^"']*["']/, `versionName "${version}"`)
+          changed = true
+        }
+        console.log(`patched android/app/build.gradle (versionName = "${version}", versionCode = ${versionCode})`)
+      }
+    }
+
     if (!gradle.includes('archivesName = "Gemo"') && !gradle.includes("archivesName = 'Gemo'")) {
       const baseBlock = `\nbase {\n    archivesName = "Gemo"\n}\n`
       gradle = `${gradle.trimEnd()}\n${baseBlock}`
-      writeFileSync(appBuildGradlePath, gradle)
+      changed = true
       console.log('patched android/app/build.gradle (archivesName = Gemo)')
+    }
+
+    if (changed) {
+      writeFileSync(appBuildGradlePath, gradle)
     }
   }
 }

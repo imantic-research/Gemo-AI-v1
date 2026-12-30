@@ -10,9 +10,20 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Read app version
+        id: version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          VERSION_CODE=$(node -e "const [a,b,c]=require('./package.json').version.split('.').map(Number); console.log(a*10000+b*100+c)")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "Building Gemo APK v${VERSION} (versionCode=${VERSION_CODE})"
 
       - name: Set up Node 24
         uses: actions/setup-node@v4
@@ -45,8 +56,11 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Generate app icons, splash screens and Android permissions
+      - name: Generate app icons, splash screens, permissions, name and version
         run: node scripts/generate-icons.mjs --android
+
+      - name: Verify Android version metadata
+        run: grep -E 'applicationId|versionCode|versionName|archivesName' android/app/build.gradle
 
       - name: Build debug APK
         run: |
@@ -56,16 +70,39 @@ jobs:
           SRC=$(ls app/build/outputs/apk/debug/Gemo-debug.apk app/build/outputs/apk/debug/app-debug.apk 2>/dev/null | head -n 1)
           test -n "$SRC"
           cp "$SRC" app/build/outputs/apk/debug/Gemo.apk
+          cp "$SRC" "app/build/outputs/apk/debug/Gemo-v${{ steps.version.outputs.version }}.apk"
+          ls -lh app/build/outputs/apk/debug/Gemo*.apk
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: gemo-ai-apk
-          path: android/app/build/outputs/apk/debug/Gemo.apk
+          name: gemo-apk-v${{ steps.version.outputs.version }}
+          path: |
+            android/app/build/outputs/apk/debug/Gemo.apk
+            android/app/build/outputs/apk/debug/Gemo-v${{ steps.version.outputs.version }}.apk
           if-no-files-found: error
 
-      - name: Attach APK to release (tags only)
+      - name: Publish APK to GitHub Release (tag)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: android/app/build/outputs/apk/debug/Gemo.apk
+          name: Gemo v${{ steps.version.outputs.version }}
+          make_latest: "true"
+          files: |
+            android/app/build/outputs/apk/debug/Gemo.apk
+            android/app/build/outputs/apk/debug/Gemo-v${{ steps.version.outputs.version }}.apk
+
+      - name: Update latest APK release (main)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: Gemo v${{ steps.version.outputs.version }}
+          body: |
+            Automated Android APK build for **Gemo v${{ steps.version.outputs.version }}** (`versionCode ${{ steps.version.outputs.code }}`, commit `${{ github.sha }}`).
+
+            Download **`Gemo.apk`** (or **`Gemo-v${{ steps.version.outputs.version }}.apk`**) below to install or update on Android.
+          make_latest: "true"
+          files: |
+            android/app/build/outputs/apk/debug/Gemo.apk
+            android/app/build/outputs/apk/debug/Gemo-v${{ steps.version.outputs.version }}.apk

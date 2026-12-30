@@ -72,10 +72,15 @@ check('no stale release notes for old versions in docs/releases', () => {
   )
 })
 
-check('manifest and shell are renamed to Gemo AI', () => {
+check('manifest and shells are renamed to Gemo and match version', () => {
   const manifest = JSON.parse(read('public/manifest.webmanifest'))
-  assert.equal(manifest.name, 'Gemo AI')
-  assert.ok(read('src/index.html').includes('<title>Gemo AI</title>'))
+  assert.equal(manifest.name, 'Gemo')
+  assert.ok(read('index.html').includes('<title>Gemo</title>'))
+  assert.ok(read('index.html').includes(`<meta name="application-version" content="${EXPECTED_VERSION}" />`))
+  assert.ok(read('src/index.html').includes('<title>Gemo</title>'))
+  assert.ok(read('src/index.html').includes(`<meta name="application-version" content="${EXPECTED_VERSION}" />`))
+  assert.ok(read('wrangler.jsonc').includes(`"GEMO_VERSION": "${EXPECTED_VERSION}"`))
+  assert.ok(read('server.ts').includes(`const APP_VERSION = '${EXPECTED_VERSION}'`))
 })
 
 check('provider renamed: no "Claude Gemo IA" anywhere in src', () => {

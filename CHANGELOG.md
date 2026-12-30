@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.4.0 — Unified APK versioning, GitHub Releases & 2026 mobile bottom sheets
+
+_2026-12-30_
+
+- **Android APK versioning**: `scripts/generate-icons.mjs` now stamps `versionName` (`3.4.0`) and `versionCode` (`30400`) into `android/app/build.gradle` from `package.json`, alongside `app_name = Gemo` and `archivesName = "Gemo"`.
+- **GitHub Releases on every `main` build**: `.github/workflows/android-apk.yml` now exports `Gemo.apk` and `Gemo-v3.4.0.apk`, uploads the versioned artifact, and attaches both APKs to the `latest` / tagged GitHub Release (`permissions: contents: write`).
+- **2026 mobile polish**: Bottom-anchored mobile sheets (`border-radius: 24px 24px 0 0` with grab handle and spring motion), larger touch-friendly attachment and model picker rows, `44×44` composer controls, and `16px` input text.
+- **Single source of truth for version**: `vite.config.ts` now reads `package.json` directly, and `README.md`, `index.html`, `src/index.html`, `server.ts`, `wrangler.jsonc`, `DesignHarness.tsx`, `scripts/bump.mjs`, and `scripts/verify-release.mjs` are all synced to `3.4.0`.
+
+## 3.3.0 — Editorial onboarding, auth fixes & on-demand permissions
+
+_2026-12-30_
+
+- Replaced onboarding with a quiet 3-step editorial flow (`Writing · Documents · Code · Research`).
+- Fixed sign-in validation, added password reset & show/hide password toggle, and stopped probing disabled Apple OAuth to eliminate console 400 errors.
+- Removed boot-time permission prompts so microphone, camera, and notifications are strictly on-demand.
+- Applied 2026 responsive breakpoints and renamed app branding to **Gemo**.
+
 ## 3.2.0 — Dual provider: ModelScope DeepSeek & Qwen join Coarena
 
 _2026-12-24_
