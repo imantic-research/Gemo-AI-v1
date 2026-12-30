@@ -42,6 +42,14 @@
     }
   ],
 
+  // KV — connected to the account's `gemo-quota` namespace for edge quota/cache state.
+  "kv_namespaces": [
+    {
+      "binding": "QUOTA_KV",
+      "id": "d0487de4c8fe43169f4f34d09f97da5d"
+    }
+  ],
+
   // v3.1 — Smart Placement: مطلوب من الجذور بعد التحول إلى Coarena. بلا هذا
   // الووركر ينفّذ عند أقرب نقطة edge للمستخدم، وخروج subrequest إلى المزوّد
   // يصير من منطقة المستخدم — والمزوّد يطبّق سياسة مناطق على نماذج OpenAI

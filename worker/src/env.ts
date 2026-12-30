@@ -1,6 +1,8 @@
 /** Shared Worker environment bindings. */
 export interface Env {
   DB: D1Database;
+  /** Cloudflare KV namespace (`gemo-quota`) bound for quota/cache coordination. */
+  QUOTA_KV?: KVNamespace;
   FIREBASE_API_KEY: string;
   FIREBASE_PROJECT_ID: string;
   /**

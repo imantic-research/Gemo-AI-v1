@@ -269,7 +269,13 @@ export default {
     if (path === '/healthz' || path === '/version') {
       const body =
         path === '/healthz'
-          ? { ok: true }
+          ? {
+              ok: true,
+              storage: {
+                d1: Boolean(env.DB),
+                kv: Boolean(env.QUOTA_KV),
+              },
+            }
           : {
               name: WORKER_NAME,
               version: await resolveBuildVersion(request, env),
