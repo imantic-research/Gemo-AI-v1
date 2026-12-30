@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * Gemo AI — Android icon, splash and permission generator.
+ * Gemo AI — Android icon, splash, permission and Firebase config generator.
  *
  * The logo comes from the user's own PNG artwork (src/assets/appicon-512.png
  * and src/assets/appicon-512-maskable.png). This script never redraws the
  * logo: it only resamples/crops those PNGs and copies them to public/.
  *
  *   node scripts/generate-icons.mjs            # copy web / PWA icons + favicon
- *   node scripts/generate-icons.mjs --android  # also Android res + manifest
+ *   node scripts/generate-icons.mjs --android  # also Android res + manifest + Firebase
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -75,6 +75,67 @@ const patchManifest = () => {
   }
   writeFileSync(manifestPath, xml)
   console.log('patched AndroidManifest.xml (permissions + adjustResize)')
+}
+
+/**
+ * Firebase / Google Services SDK setup for Android.
+ *
+ * `google-services.json` lives in the repo root (tracked) and is copied into
+ * android/app/ after `npx cap add android` regenerates the native project.
+ * The google-services Gradle plugin needs the client package_name to match the
+ * app's applicationId, so the package is normalised to applicationId here.
+ */
+const setupFirebaseAndroid = () => {
+  const configPath = resolve(root, 'google-services.json')
+  const appBuildGradlePath = resolve(root, 'android/app/build.gradle')
+  const rootBuildGradlePath = resolve(root, 'android/build.gradle')
+  if (!existsSync(configPath)) {
+    console.log('google-services.json not found in repo root — skipping Firebase Android setup')
+    return
+  }
+
+  let applicationId = 'com.imanticresearch.gemo'
+  const appGradle = existsSync(appBuildGradlePath) ? readFileSync(appBuildGradlePath, 'utf8') : ''
+  const idMatch = appGradle.match(/applicationId\s+["']([^"']+)["']/)
+  if (idMatch) {
+    applicationId = idMatch[1]
+  }
+
+  const config = JSON.parse(readFileSync(configPath, 'utf8'))
+  if (Array.isArray(config.client)) {
+    for (const client of config.client) {
+      if (client?.client_info?.android_client_info) {
+        client.client_info.android_client_info.package_name = applicationId
+      }
+    }
+  }
+  const target = resolve(root, 'android/app/google-services.json')
+  mkdirSync(dirname(target), { recursive: true })
+  writeFileSync(target, `${JSON.stringify(config, null, 2)}\n`)
+  console.log(`copied google-services.json (package ${applicationId}) to android/app/`)
+
+  // Root Gradle: google-services plugin classpath.
+  if (existsSync(rootBuildGradlePath)) {
+    let rootGradle = readFileSync(rootBuildGradlePath, 'utf8')
+    if (!rootGradle.includes('com.google.gms:google-services')) {
+      rootGradle = rootGradle.replace(
+        /(dependencies\s*\{)/,
+        "$1\n        classpath 'com.google.gms:google-services:4.5.0'"
+      )
+      writeFileSync(rootBuildGradlePath, rootGradle)
+      console.log('added google-services classpath to android/build.gradle')
+    }
+  }
+
+  // App Gradle: apply the plugin so Google Services resources are generated.
+  if (appGradle && !appGradle.includes("com.google.gms.google-services")) {
+    const patched = appGradle.replace(
+      /(apply from:\s*['"]capacitor\.build\.gradle['"])/,
+      "$1\n\napply plugin: 'com.google.gms.google-services'"
+    )
+    writeFileSync(appBuildGradlePath, patched)
+    console.log('applied com.google.gms.google-services in android/app/build.gradle')
+  }
 }
 
 /** Resize the original rounded-tile PNG to a square icon. */
@@ -207,6 +268,7 @@ const generateAndroid = async () => {
     writeFileSync(splashPath, await splashPng(meta.width, meta.height))
   }
 
+  setupFirebaseAndroid()
   patchManifest()
   console.log('generated Android icons, adaptive foreground and splash screens from the PNG logo')
 }
@@ -225,7 +287,7 @@ const main = async () => {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error) => {
-    console.error(error instanceof Error ? error.message : error)
+    console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)
   })
 }

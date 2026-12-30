@@ -196,12 +196,12 @@
 
   .titleBlock {
     flex-shrink: 0;
-    margin: 0 0 12px;
+    margin: 0 0 14px;
   }
 
   .title {
-    font-size: 22px;
-    line-height: 30px;
+    font-size: 24px;
+    line-height: 32px;
   }
 
   .flourish {

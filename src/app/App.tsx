@@ -51,7 +51,6 @@ import { Toast } from '../components/base/Toast.js'
 import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
 import { Button } from '../components/base/Button.js'
-import { MorphLoader } from '../components/base/MorphLoader.js'
 import { CollapsedSider } from '../components/sider/CollapsedSider.js'
 import { closeMobileSider } from '../components/sider/mobileSiderState.js'
 import { MobileSider, Sider } from '../components/sider/Sider.js'
@@ -109,6 +108,13 @@ export const App = () => {
   const page = usePageNav((state) => state.page)
   const detailSkillId = usePageNav((state) => state.detailSkillId)
   const routeSessionId = usePageNav((state) => state.routeSessionId)
+  // No loading screen on entry: the app opens straight on the home screen.
+  // Only a real failure (list or session failed to load) shows a retry card.
+  const bootFailed = !ready ? Boolean(initError) : activeId !== null && !session ? sessionLoadError : false
+  const sessionPending =
+    activeId !== null
+      ? !session && !sessionLoadError
+      : routeSessionId !== null && !session
   const user = useAuth((state) => state.user)
   const authStatus = useAuth((state) => state.status)
 
@@ -252,35 +258,24 @@ export const App = () => {
             </div>
           ) : null}
           <div className={styles.content}>
-            {!ready || (activeId !== null && !session) || (routeSessionId !== null && activeId === null && !session) ? (
+            {bootFailed ? (
               <div className={styles.loadingView}>
                 {isMobile ? <MobileHeader /> : null}
-                <div className={styles.loadingState} role="status" aria-live="polite">
-                  <MorphLoader
-                    mode="inline"
-                    size={54}
-                    error={!ready ? Boolean(initError) : sessionLoadError}
-                    label={
-                      (!ready ? initError : sessionLoadError)
-                        ? t(!ready ? 'sessionListLoadFailed' : 'sessionLoadFailed')
-                        : t('sessionLoading')
-                    }
-                  />
-                  {(!ready ? initError : sessionLoadError) ? (
-                    <Button
-                      variant="outlined"
-                      size="m"
-                      onClick={() => {
-                        if (!ready) {
-                          void initChat()
-                        } else if (activeId !== null) {
-                          selectSession(activeId)
-                        }
-                      }}
-                    >
-                      {t('retry')}
-                    </Button>
-                  ) : null}
+                <div className={styles.loadingState} role="alert">
+                  <span>{t(!ready ? 'sessionListLoadFailed' : 'sessionLoadFailed')}</span>
+                  <Button
+                    variant="outlined"
+                    size="m"
+                    onClick={() => {
+                      if (!ready) {
+                        void initChat()
+                      } else if (activeId !== null) {
+                        selectSession(activeId)
+                      }
+                    }}
+                  >
+                    {t('retry')}
+                  </Button>
                 </div>
               </div>
             ) : page === 'plugins' ? (
@@ -299,6 +294,8 @@ export const App = () => {
               <NotFoundPage />
             ) : session ? (
               <SessionView session={session} streaming={streaming} />
+            ) : sessionPending ? (
+              <div className={styles.loadingView}>{isMobile ? <MobileHeader /> : null}</div>
             ) : (
               <Welcome />
             )}

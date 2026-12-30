@@ -14,6 +14,13 @@ const config: CapacitorConfig = {
   android: {
     allowMixedContent: false,
   },
+  plugins: {
+    // Tell SystemBars from the first frame that the page uses viewport-fit=cover,
+    // so Android status/navigation bar insets reach CSS without a layout shift.
+    SystemBars: {
+      initialViewportFitValueHint: 'cover',
+    },
+  },
 };
 
 export default config;
