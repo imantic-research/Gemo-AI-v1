@@ -31,6 +31,13 @@ import { consumeAfterAuth } from '../components/auth/signInDialogState.js'
 import { PluginCenter } from '../components/plugins/PluginCenter.js'
 import { SkillDetailPage } from '../components/plugins/SkillDetailPage.js'
 import { SignInCard } from '../components/auth/SignInCard.js'
+import { DeviceAccessCard } from '../components/auth/DeviceAccessCard.js'
+import { isNativeApp, refreshDevicePermissions } from '../services/native/permissions.js'
+import {
+  markFirstRunIntroSeen,
+  shouldShowFirstRunIntro,
+  shouldShowFirstRunPermissions,
+} from '../services/native/firstRun.js'
 import { SettingsPage } from '../components/settings/SettingsDialog.js'
 import { HelpPage, PrivacyPage, TermsPage } from '../components/legal/LegalPages.js'
 import { NotFoundPage } from '../components/session/NotFoundPage.js'
@@ -78,7 +85,9 @@ export const App = () => {
   const locale = useSettings((state) => state.locale)
   const siderCollapsed = useSettings((state) => state.siderCollapsed) && !isMobile
   const ready = useChatStore((state) => state.ready)
-  const [showIntro, setShowIntro] = useState(true)
+  // New users see the launch intro once; every later launch opens directly.
+  const [showIntro, setShowIntro] = useState(() => shouldShowFirstRunIntro())
+  const [showPermissions, setShowPermissions] = useState(false)
   const initError = useChatStore((state) => state.initError)
   const saveError = useChatStore((state) => Object.values(state.sessionSaveErrors).some(Boolean))
   const importingHistory = useChatStore((state) => state.importingHistory)
@@ -113,6 +122,18 @@ export const App = () => {
 
   useEffect(() => {
     void initChat()
+  }, [])
+
+  // Read the device permission state at boot and whenever the app returns.
+  useEffect(() => {
+    void refreshDevicePermissions()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshDevicePermissions()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
 
   // update-r6 — راصد النسخة: التطبيق يكتشف نشراً جديداً (/version) عند العودة
@@ -276,6 +297,7 @@ export const App = () => {
       {}
       {}
       <SignInCard />
+      <DeviceAccessCard open={showPermissions} onClose={() => setShowPermissions(false)} />
       <Toast />
       {showIntro && !initError ? (
         <MorphLoader
@@ -283,7 +305,13 @@ export const App = () => {
           size={76}
           ready={ready}
           label="Gemo AI"
-          onComplete={() => setShowIntro(false)}
+          onComplete={() => {
+            setShowIntro(false)
+            markFirstRunIntroSeen()
+            if (isNativeApp() && shouldShowFirstRunPermissions()) {
+              setShowPermissions(true)
+            }
+          }}
         />
       ) : null}
     </>

@@ -182,6 +182,14 @@
   }
 }
 
+/* هاتف: أزرار الإجراءات 36px لهدف لمس مريح */
+@media not all and (min-width: 768px) {
+  .actions button {
+    width: 36px;
+    height: 36px;
+  }
+}
+
 .bottom {
   display: flex;
   align-items: center;

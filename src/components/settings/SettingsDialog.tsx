@@ -42,6 +42,7 @@ import { applySettingsSection, closeSettings, useSettingsDialog, type SettingsSe
 import { replacePath, setActiveSettingsSection } from '../../services/nav.js'
 import { openSignIn } from '../auth/signInDialogState.js'
 import { useAuth } from '../../services/auth/store.js'
+import { isNativeApp, requestDevicePermission } from '../../services/native/permissions.js'
 import styles from './Settings.module.css'
 
 /**
@@ -440,6 +441,17 @@ const BrowserNotificationsRow = () => {
       onChange={(value) => {
         if (!value) {
           setBrowserNotifications(false)
+          return
+        }
+        if (isNativeApp()) {
+          void requestDevicePermission('notifications').then((state) => {
+            if (state === 'granted') {
+              setBrowserNotifications(true)
+              showToast({ key: 'browserNotificationsOnToast' })
+            } else {
+              showToast({ key: 'browserNotificationsDenied', type: 'error' })
+            }
+          })
           return
         }
         if (typeof Notification === 'undefined') {

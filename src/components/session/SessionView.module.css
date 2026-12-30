@@ -114,6 +114,7 @@
   .inputContainer {
     /* الجوال: 6px + المنطقة الآمنة تكفي (الفرج الكبير يأكل ارتفاع الشاشة) —
        فرج المكتبي 18px أعلاه يُلغى هنا. */
+    max-width: calc(100% - 32px);
     padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
   }
 }

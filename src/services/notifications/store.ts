@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import { createId } from '../../utils/id.js'
-import { browserNotificationsEnabled, notifyTaskCompletion } from '../settings.js'
+import { browserNotificationsEnabled, notifyTaskCompletion, useSettings } from '../settings.js'
+import { isNativeApp } from '../native/permissions.js'
+import { sendNativeNotification } from '../native/notifications.js'
 import { translate, type TranslationKey } from '../../i18n/index.js'
 
 export type NotificationType = 'task' | 'provider' | 'test' | 'system'
@@ -116,10 +118,15 @@ export const notifyTaskDone = (
   const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
   if (hidden || foregroundEligible) {
     push({ type: 'task', level: 'success', title, body, ...(dedupe ? { dedupe } : {}) })
-    if (hidden && browserNotificationsEnabled()) {
+    const text = (payload: TranslationPayload | null): string =>
+      payload ? translate(payload.key as TranslationKey, payload.params) : ''
+    if (hidden && isNativeApp()) {
+      // Android shell: one system notification when the user allowed it.
+      if (useSettings.getState().browserNotifications) {
+        void sendNativeNotification(text(title), text(body), dedupe)
+      }
+    } else if (hidden && browserNotificationsEnabled()) {
       try {
-        const text = (payload: TranslationPayload | null): string =>
-          payload ? translate(payload.key as TranslationKey, payload.params) : ''
         const notification = new Notification(text(title), {
           body: text(body),
           dir: 'auto',

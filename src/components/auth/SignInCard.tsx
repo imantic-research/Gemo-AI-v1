@@ -32,7 +32,8 @@ export const SignInCard = () => {
   return (
     <Modal
       className={clsx(styles.dialog, theme === 'light' && styles.light)}
-      title="Gemo"
+      overlayClassName={styles.overlay}
+      title={<span className={styles.dialogTitle}>Gemo</span>}
       headerClassName={styles.dialogHeader}
       mainClassName={styles.dialogBody}
       closable
@@ -87,7 +88,12 @@ export const SignInCard = () => {
               <input
                 className={styles.input}
                 type="email"
+                inputMode="email"
                 autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="next"
                 placeholder="name@example.com"
                 value={email}
                 onChange={(event) => dialog.setEmail(event.target.value)}
@@ -99,6 +105,7 @@ export const SignInCard = () => {
                 className={styles.input}
                 type="password"
                 autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                enterKeyHint="done"
                 placeholder={mode === 'signup' ? t('authPasswordSignupHint') : '••••••••'}
                 value={password}
                 onChange={(event) => dialog.setPassword(event.target.value)}

@@ -308,3 +308,27 @@
 :global(body.motion-off) .menu {
   animation: none;
 }
+
+/* هاتف: صفوف أعلى للمس ومساحة أوضح (نمط قائمة الحساب في Claude) */
+@media not all and (min-width: 768px) {
+  .menu {
+    width: 264px;
+    padding: 6px;
+  }
+
+  .avatar {
+    width: 40px;
+    height: 40px;
+  }
+
+  .row {
+    gap: 10px;
+    padding: 11px 10px;
+    font-size: 14.5px;
+    line-height: 20px;
+  }
+
+  .rowIcon {
+    width: 18px;
+  }
+}

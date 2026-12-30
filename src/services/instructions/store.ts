@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { useSettings } from '../settings.js'
 import { useAuth } from '../auth/store.js'
 import { formatUserContext } from './userContext.js'
+import { getDeviceContextPrompt } from '../native/permissions.js'
 
 export type PersonalityId =
   | 'default'
@@ -118,8 +119,12 @@ export const setAboutYou = (about: string) =>
 export const setResponseInstructions = (instructions: string) =>
   update({ instructions: instructions.slice(0, CUSTOM_INSTRUCTIONS_MAX) })
 
-export const getUserContextPrompt = (): string | null =>
-  formatUserContext(useAuth.getState().user, useSettings.getState().displayName)
+export const getUserContextPrompt = (): string | null => {
+  const account = formatUserContext(useAuth.getState().user, useSettings.getState().displayName)
+  // Device + permission facts (Android app / web) travel with the account facts
+  // so the model can read what the device currently allows.
+  return [account, getDeviceContextPrompt()].filter(Boolean).join('\n\n') || null
+}
 
 export const getCustomInstructionsPrompt = (): string | null => {
   const { enabled, personality, customTone, about, instructions } =

@@ -45,6 +45,9 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Generate app icons, splash screens and Android permissions
+        run: node scripts/generate-icons.mjs --android
+
       - name: Build debug APK
         run: |
           cd android
