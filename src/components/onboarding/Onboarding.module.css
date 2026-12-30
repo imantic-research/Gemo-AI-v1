@@ -1,0 +1,245 @@
+/* Onboarding — full-screen first-run tour (Claude / ChatGPT style). */
+
+.page {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  animation: onboardIn 0.28s var(--ds-ease-out, ease-out) both;
+}
+
+@keyframes onboardIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  box-sizing: border-box;
+  height: calc(56px + env(safe-area-inset-top, 0px));
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 20px 6px;
+}
+
+.skip {
+  padding: 8px 10px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.skip:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dot,
+.dotActive {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--dsw-alias-border-l3);
+  transition: width 0.22s var(--ds-ease-out, ease-out), background 0.22s ease;
+}
+
+.dotActive {
+  width: 20px;
+  background: var(--dsw-alias-brand-primary);
+}
+
+.slide {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  width: 100%;
+  max-width: 460px;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 12px 28px 24px;
+  box-sizing: border-box;
+  text-align: center;
+  animation: slideIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 200px;
+}
+
+.logoStage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 176px;
+  height: 176px;
+}
+
+.logoGlow {
+  position: absolute;
+  inset: -26px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, #0a52c8 34%, transparent) 0%, transparent 68%);
+  filter: blur(4px);
+}
+
+.logo {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  border-radius: 38px;
+  object-fit: contain;
+  box-shadow: 0 22px 48px -18px rgba(6, 30, 90, 0.55);
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.actionGrid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 360px;
+}
+
+.actionTile {
+  display: flex;
+  flex: 1 1 140px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-width: 132px;
+  padding: 20px 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 20px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13.5px;
+  font-weight: 550;
+  line-height: 18px;
+  box-shadow: 0 8px 24px -18px rgba(10, 20, 50, 0.35);
+}
+
+.actionTile svg {
+  color: var(--dsw-alias-brand-primary);
+}
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.title {
+  margin: 0;
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 680;
+  letter-spacing: -0.025em;
+  color: var(--dsw-alias-label-primary);
+}
+
+.body {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 8px 24px calc(22px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+}
+
+.signInRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.signInLink {
+  padding: 6px 4px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--dsw-alias-brand-primary);
+  cursor: pointer;
+}
+
+.signInLink:hover {
+  opacity: 0.82;
+}
+
+:global(body.motion-off) .page,
+:global(body.motion-off) .slide {
+  animation: none;
+}
+
+@media (min-width: 768px) {
+  .title {
+    font-size: 34px;
+    line-height: 42px;
+  }
+
+  .logoStage {
+    width: 200px;
+    height: 200px;
+  }
+
+  .logo {
+    width: 192px;
+    height: 192px;
+    border-radius: 44px;
+  }
+}

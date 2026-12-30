@@ -7,8 +7,16 @@
   align-items: center;
   flex-shrink: 0;
   box-sizing: border-box;
-  height: calc(60px + env(safe-area-inset-top, 0px));
-  padding: calc(12px + env(safe-area-inset-top, 0px)) 10px 4px;
+  height: calc(62px + env(safe-area-inset-top, 0px));
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 6px;
+}
+
+/* أزرار الهاتف العلوية: أهداف لمس مستديرة 42px بخلفية خفيفة */
+.header > button {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
 }
 
 .title {
@@ -22,12 +30,31 @@
   color: var(--dsw-alias-label-primary);
 }
 
-/* الجولة 10 — شريحة منتقي النموذج في رأس الهاتف: مساندة على الترحيب (بعد
-   فراغ مرن)، مضغوطة على الجلسة (العنوان يلتف قبله)، والزر نفسه قصير الأحرف */
-.spacer {
+/* وسط الهاتف: أيقونة التطبيق الحقيقية + الاسم بخط Montserrat */
+.brand {
+  display: flex;
   flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
 }
 
-.header > [class*='trigger'] {
-  margin-inline-start: 2px;
+.brandIcon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  object-fit: contain;
+  box-shadow: 0 4px 10px -4px rgba(6, 30, 90, 0.5);
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.brandName {
+  font-family: 'Montserrat', var(--dsw-font-family, sans-serif);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 24px;
+  letter-spacing: -0.02em;
+  color: var(--dsw-alias-label-primary);
 }

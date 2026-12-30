@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * Gemo AI — app icon, splash and Android resource generator.
+ * Gemo AI — Android icon, splash and permission generator.
  *
- * Source art is one vector (the blue tile with the ice-white Gemo blob and its
- * two star-eyed capsules). Rendering from SVG keeps every size crisp instead of
- * resampling a single bitmap.
+ * The logo comes from the user's own PNG artwork (src/assets/appicon-512.png
+ * and src/assets/appicon-512-maskable.png). This script never redraws the
+ * logo: it only resamples/crops those PNGs and copies them to public/.
  *
- *   node scripts/generate-icons.mjs            # web / PWA icons + favicon
+ *   node scripts/generate-icons.mjs            # copy web / PWA icons + favicon
  *   node scripts/generate-icons.mjs --android  # also Android res + manifest
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -19,156 +19,18 @@ const ANDROID = process.argv.includes('--android')
 const BG_COLOR = '#0A3FA6'
 const DARK_BASE = '#151517'
 
-/* ---------- vector geometry (1024 × 1024 art board) ---------- */
+/** Original logo PNGs (user artwork, kept byte-for-byte in src/assets). */
+const SOURCE_TILE = resolve(root, 'src/assets/appicon-512.png')
+const SOURCE_MASKABLE = resolve(root, 'src/assets/appicon-512-maskable.png')
 
-const BLOB_POINTS = [
-  [520, 130],
-  [790, 250],
-  [905, 530],
-  [820, 760],
-  [500, 900],
-  [200, 740],
-  [128, 470],
-  [245, 230],
-]
-
-/** Closed polygon with smooth quadratic corners. */
-const roundedPolygon = (points, radius) => {
-  const n = points.length
-  const parts = []
-  for (let i = 0; i < n; i += 1) {
-    const prev = points[(i - 1 + n) % n]
-    const cur = points[i]
-    const next = points[(i + 1) % n]
-    const v1 = [prev[0] - cur[0], prev[1] - cur[1]]
-    const v2 = [next[0] - cur[0], next[1] - cur[1]]
-    const l1 = Math.hypot(v1[0], v1[1])
-    const l2 = Math.hypot(v2[0], v2[1])
-    const r1 = Math.min(radius, l1 / 2)
-    const r2 = Math.min(radius, l2 / 2)
-    const p1 = [cur[0] + (v1[0] / l1) * r1, cur[1] + (v1[1] / l1) * r1]
-    const p2 = [cur[0] + (v2[0] / l2) * r2, cur[1] + (v2[1] / l2) * r2]
-    parts.push(`${i === 0 ? 'M' : 'L'} ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}`)
-    parts.push(`Q ${cur[0]} ${cur[1]} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`)
-  }
-  return `${parts.join(' ')} Z`
-}
-
-const BLOB_PATH = roundedPolygon(BLOB_POINTS, 96)
-const STAR_PATH =
-  'M0 -34 C6 -14 14 -6 34 0 C14 6 6 14 0 34 C-6 14 -14 6 -34 0 C-14 -6 -6 -14 0 -34 Z'
-
-const defs = (prefix) => `
-  <defs>
-    <linearGradient id="${prefix}-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#07286E"/>
-      <stop offset="0.5" stop-color="#0B3EA6"/>
-      <stop offset="1" stop-color="#0C5FE0"/>
-    </linearGradient>
-    <linearGradient id="${prefix}-ice" x1="0.2" y1="0.1" x2="0.8" y2="0.95">
-      <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="0.55" stop-color="#F2F8FF"/>
-      <stop offset="1" stop-color="#B6D8FF"/>
-    </linearGradient>
-    <filter id="${prefix}-soft" x="-10%" y="-10%" width="120%" height="120%">
-      <feGaussianBlur stdDeviation="10"/>
-    </filter>
-  </defs>`
-
-const eye = (cx, cy, rotation = 18) => `
-  <g transform="translate(${cx} ${cy}) rotate(${rotation})">
-    <ellipse rx="82" ry="126" fill="#0B3DA0"/>
-    <g transform="translate(-16 -42) scale(1.08)" fill="#FFFFFF">
-      <path d="${STAR_PATH}"/>
-    </g>
-    <circle cx="22" cy="44" r="13" fill="#FFFFFF"/>
-  </g>`
-
-/** The blob with its two eyes, centred in the 1024 art board. */
-const mascot = (prefix) => `
-  <path d="${BLOB_PATH}" fill="url(#${prefix}-ice)"/>
-  <path d="${BLOB_PATH}" fill="none" stroke="url(#${prefix}-ice)" stroke-width="10" opacity="0.65" filter="url(#${prefix}-soft)"/>
-  ${eye(492, 566)}
-  ${eye(666, 466)}`
-
-/**
- * Full icon art. `scale` shrinks the mascot around the centre (maskable/adaptive
- * safe zone); `corners` clips the tile for legacy launchers; `round` uses a circle.
- */
-export const iconSvg = ({ size = 1024, scale = 1, rounded = 0, round = false, transparentBg = false } = {}) => {
-  const prefix = `g${Math.round(size)}${Math.round(scale * 100)}${rounded}${round ? 'r' : ''}`
-  const clipShape = round
-    ? `<circle cx="512" cy="512" r="512"/>`
-    : rounded > 0
-      ? `<rect x="0" y="0" width="1024" height="1024" rx="${rounded}"/>`
-      : ''
-  const clip = clipShape
-    ? `<clipPath id="${prefix}-clip">${clipShape}</clipPath>`
-    : ''
-  const s = scale
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">
-    ${defs(prefix)}
-    ${clip}
-    <g ${clipShape ? `clip-path="url(#${prefix}-clip)"` : ''}>
-      ${transparentBg ? '' : `<rect x="0" y="0" width="1024" height="1024" fill="url(#${prefix}-bg)"/>`}
-      <g transform="translate(512 512) scale(${s}) translate(-512 -512)">
-        ${mascot(prefix)}
-      </g>
-    </g>
-  </svg>`
-}
-
-/** Dark launch splash: quiet app background with the rounded app tile centred. */
-export const splashSvg = (width, height) => {
-  const short = Math.min(width, height)
-  const tile = short * 0.27
-  const x = (width - tile) / 2
-  const y = (height - tile) / 2
-  const s = tile / 1024
-  const prefix = `sp${width}x${height}`
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-    ${defs(prefix)}
-    <defs>
-      <clipPath id="${prefix}-tile">
-        <rect x="${x}" y="${y}" width="${tile}" height="${tile}" rx="${tile * 0.225}"/>
-      </clipPath>
-    </defs>
-    <rect x="0" y="0" width="${width}" height="${height}" fill="${DARK_BASE}"/>
-    <g clip-path="url(#${prefix}-tile)">
-      <g transform="translate(${x} ${y}) scale(${s})">
-        <rect x="0" y="0" width="1024" height="1024" fill="url(#${prefix}-bg)"/>
-        ${mascot(prefix)}
-      </g>
-    </g>
-  </svg>`
-}
-
-const renderPng = async (svg, outPath, size, { opaque = false } = {}) => {
-  mkdirSync(dirname(outPath), { recursive: true })
-  let pipeline = sharp(Buffer.from(svg))
-  if (size) {
-    pipeline = pipeline.resize(size, size)
-  }
-  if (opaque) {
-    pipeline = pipeline.flatten({ background: BG_COLOR }).removeAlpha()
-  }
-  await pipeline.png({ compressionLevel: 9 }).toFile(outPath)
-}
-
-/* ---------- web / PWA icons ---------- */
+/* ---------- web / PWA icons: copy the real PNG files ---------- */
 
 const webIcons = [
-  ['src/assets/appicon-32.png', 32, { opaque: true, scale: 1 }],
-  ['src/assets/appicon-64.png', 64, { opaque: true, scale: 1 }],
-  ['src/assets/appicon-192.png', 192, { opaque: true, scale: 1 }],
-  ['src/assets/appicon-512.png', 512, { opaque: true, scale: 1 }],
-  ['src/assets/appicon-512-maskable.png', 512, { opaque: true, scale: 0.82 }],
-  ['src/assets/apple-touch-icon.png', 180, { opaque: true, scale: 1 }],
-  ['public/favicon.png', 32, { opaque: true, scale: 1 }],
-  ['public/apple-touch-icon.png', 180, { opaque: true, scale: 1 }],
-  ['public/appicon-192.png', 192, { opaque: true, scale: 1 }],
-  ['public/appicon-512.png', 512, { opaque: true, scale: 1 }],
-  ['public/appicon-512-maskable.png', 512, { opaque: true, scale: 0.82 }],
+  ['src/assets/appicon-32.png', 'public/favicon.png'],
+  ['src/assets/appicon-192.png', 'public/appicon-192.png'],
+  ['src/assets/appicon-512.png', 'public/appicon-512.png'],
+  ['src/assets/appicon-512-maskable.png', 'public/appicon-512-maskable.png'],
+  ['src/assets/apple-touch-icon.png', 'public/apple-touch-icon.png'],
 ]
 
 /* ---------- Android resources + manifest ---------- */
@@ -196,7 +58,7 @@ const ANDROID_PERMISSIONS = `
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 `
 
-const patchManifest = (resRoot) => {
+const patchManifest = () => {
   const manifestPath = resolve(root, 'android/app/src/main/AndroidManifest.xml')
   if (!existsSync(manifestPath)) {
     throw new Error('AndroidManifest.xml not found — run `npx cap add android` first')
@@ -213,7 +75,99 @@ const patchManifest = (resRoot) => {
   }
   writeFileSync(manifestPath, xml)
   console.log('patched AndroidManifest.xml (permissions + adjustResize)')
-  void resRoot
+}
+
+/** Resize the original rounded-tile PNG to a square icon. */
+const tilePng = async (size) => sharp(SOURCE_TILE).resize(size, size).png().toBuffer()
+
+/** Flatten the tile onto the brand blue for the circular legacy icon. */
+const roundIconPng = async (size) => {
+  const circle = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}"/></svg>`
+  )
+  const tile = await tilePng(size)
+  return sharp(tile)
+    .ensureAlpha()
+    .composite([{ input: circle, blend: 'dest-in' }])
+    .png()
+    .toBuffer()
+}
+
+/**
+ * Cut the white Gemo blob out of the full-bleed maskable PNG so it can sit on
+ * the adaptive icon's blue background. Flood fill starts at the border and
+ * only crosses blue background pixels, so the dark-blue eyes stay inside.
+ */
+const extractBlob = async () => {
+  const { data, info } = await sharp(SOURCE_MASKABLE).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const { width, height, channels } = info
+  const isBackground = (index) => {
+    const r = data[index]
+    const g = data[index + 1]
+    const b = data[index + 2]
+    return r < 130 && b > r + 25 && b > g
+  }
+  const visited = new Uint8Array(width * height)
+  const queue = []
+  const push = (x, y) => {
+    const p = y * width + x
+    if (visited[p]) return
+    if (!isBackground(p * channels)) return
+    visited[p] = 1
+    queue.push(p)
+  }
+  for (let x = 0; x < width; x += 1) {
+    push(x, 0)
+    push(x, height - 1)
+  }
+  for (let y = 0; y < height; y += 1) {
+    push(0, y)
+    push(width - 1, y)
+  }
+  for (let head = 0; head < queue.length; head += 1) {
+    const p = queue[head]
+    const x = p % width
+    const y = (p - x) / width
+    if (x > 0) push(x - 1, y)
+    if (x < width - 1) push(x + 1, y)
+    if (y > 0) push(x, y - 1)
+    if (y < height - 1) push(x, y + 1)
+  }
+  for (let p = 0; p < visited.length; p += 1) {
+    if (visited[p]) {
+      data[p * channels + 3] = 0
+    }
+  }
+  return sharp(data, { raw: { width, height, channels } }).png().toBuffer()
+}
+
+/** Adaptive foreground: the extracted blob centred in the 108dp safe zone. */
+const foregroundPng = async (size) => {
+  const blob = await extractBlob()
+  const inner = Math.round(size * 0.66)
+  const resized = await sharp(blob)
+    .resize(inner, inner, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .png()
+    .toBuffer()
+  const offset = Math.round((size - inner) / 2)
+  return sharp({
+    create: { width: size, height: size, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+  })
+    .composite([{ input: resized, left: offset, top: offset }])
+    .png()
+    .toBuffer()
+}
+
+/** Dark launch splash: quiet app background with the rounded logo tile centred. */
+const splashPng = async (width, height) => {
+  const tile = Math.round(Math.min(width, height) * 0.27)
+  const resized = await tilePng(tile)
+  return sharp({
+    create: { width, height, channels: 3, background: DARK_BASE },
+  })
+    .composite([{ input: resized, left: Math.round((width - tile) / 2), top: Math.round((height - tile) / 2) }])
+    .png({ compressionLevel: 9 })
+    .toBuffer()
 }
 
 const generateAndroid = async () => {
@@ -226,23 +180,20 @@ const generateAndroid = async () => {
     const legacy = Math.round(48 * factor)
     const foreground = Math.round(108 * factor)
     const dir = join(resRoot, `mipmap-${density}`)
-    await renderPng(iconSvg({ rounded: 232 }), join(dir, 'ic_launcher.png'), legacy)
-    await renderPng(iconSvg({ round: true }), join(dir, 'ic_launcher_round.png'), legacy)
-    await renderPng(
-      iconSvg({ transparentBg: true, scale: 0.62 }),
-      join(dir, 'ic_launcher_foreground.png'),
-      foreground
-    )
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'ic_launcher.png'), await tilePng(legacy))
+    writeFileSync(join(dir, 'ic_launcher_round.png'), await roundIconPng(legacy))
+    writeFileSync(join(dir, 'ic_launcher_foreground.png'), await foregroundPng(foreground))
   }
 
-  // Adaptive icon background colour (foreground PNG sits on top).
+  // Adaptive icon background colour (the extracted blob foreground sits on top).
   mkdirSync(join(resRoot, 'values'), { recursive: true })
   writeFileSync(
     join(resRoot, 'values/ic_launcher_background.xml'),
     `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">${BG_COLOR}</color>\n</resources>\n`
   )
 
-  // Splash screens: replace the stock Capacitor splash with the dark Gemo tile.
+  // Splash screens: dark background with the real logo PNG in the centre.
   const drawables = readdirSync(resRoot).filter((name) => name.startsWith('drawable'))
   for (const dirName of drawables) {
     const splashPath = join(resRoot, dirName, 'splash.png')
@@ -253,19 +204,20 @@ const generateAndroid = async () => {
     if (!meta.width || !meta.height) {
       continue
     }
-    await renderPng(splashSvg(meta.width, meta.height), splashPath, null, { opaque: true })
+    writeFileSync(splashPath, await splashPng(meta.width, meta.height))
   }
 
-  patchManifest(resRoot)
-  console.log('generated Android icons, adaptive foreground and splash screens')
+  patchManifest()
+  console.log('generated Android icons, adaptive foreground and splash screens from the PNG logo')
 }
 
 const main = async () => {
-  for (const [rel, size, opts] of webIcons) {
-    const svg = iconSvg({ size, scale: opts.scale })
-    await renderPng(svg, resolve(root, rel), size, { opaque: opts.opaque })
+  for (const [from, to] of webIcons) {
+    const target = resolve(root, to)
+    mkdirSync(dirname(target), { recursive: true })
+    copyFileSync(resolve(root, from), target)
   }
-  console.log(`generated ${webIcons.length} web icons`)
+  console.log(`copied ${webIcons.length} web icons from the PNG logo`)
   if (ANDROID) {
     await generateAndroid()
   }

@@ -1,10 +1,11 @@
 /**
  * First-run markers.
  *
- * The launch intro and the device-permission ask are for a NEW user only:
- * after the first visit they are never shown again, so every later launch
- * opens directly on the app.
+ * Onboarding, the launch intro and the device-permission ask are for a NEW
+ * user only: after the first visit they are never shown again, so every later
+ * launch opens directly on the app.
  */
+const ONBOARDING_KEY = 'gemo:onboarding:v1'
 const INTRO_KEY = 'gemo:first-run-intro:v1'
 const PERMISSIONS_KEY = 'gemo:first-run-permissions:v1'
 
@@ -24,8 +25,17 @@ const writeFlag = (key: string): void => {
   }
 }
 
+/** Onboarding is new: users who already passed the old launch intro skip it. */
+export const shouldShowOnboarding = (): boolean => !readFlag(ONBOARDING_KEY) && !readFlag(INTRO_KEY)
+export const markOnboardingSeen = (): void => {
+  writeFlag(ONBOARDING_KEY)
+  writeFlag(INTRO_KEY)
+}
+
 export const shouldShowFirstRunIntro = (): boolean => !readFlag(INTRO_KEY)
-export const markFirstRunIntroSeen = (): void => writeFlag(INTRO_KEY)
+export const markFirstRunIntroSeen = (): void => {
+  writeFlag(INTRO_KEY)
+}
 
 export const shouldShowFirstRunPermissions = (): boolean => !readFlag(PERMISSIONS_KEY)
 export const markFirstRunPermissionsSeen = (): void => writeFlag(PERMISSIONS_KEY)

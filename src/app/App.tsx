@@ -27,16 +27,18 @@ import { Welcome } from '../components/session/Welcome.js'
 import { usePageNav } from '../services/nav.js'
 import { chatPathForSession, replacePath, setActiveSessionId } from '../services/nav.js'
 import { useAuth } from '../services/auth/store.js'
-import { consumeAfterAuth } from '../components/auth/signInDialogState.js'
+import { consumeAfterAuth, useSignInDialog } from '../components/auth/signInDialogState.js'
+import { Onboarding } from '../components/onboarding/Onboarding.js'
+import { openSignIn } from '../components/auth/signInDialogState.js'
 import { PluginCenter } from '../components/plugins/PluginCenter.js'
 import { SkillDetailPage } from '../components/plugins/SkillDetailPage.js'
 import { SignInCard } from '../components/auth/SignInCard.js'
 import { DeviceAccessCard } from '../components/auth/DeviceAccessCard.js'
 import { isNativeApp, refreshDevicePermissions } from '../services/native/permissions.js'
 import {
-  markFirstRunIntroSeen,
-  shouldShowFirstRunIntro,
+  markOnboardingSeen,
   shouldShowFirstRunPermissions,
+  shouldShowOnboarding,
 } from '../services/native/firstRun.js'
 import { SettingsPage } from '../components/settings/SettingsDialog.js'
 import { HelpPage, PrivacyPage, TermsPage } from '../components/legal/LegalPages.js'
@@ -85,8 +87,8 @@ export const App = () => {
   const locale = useSettings((state) => state.locale)
   const siderCollapsed = useSettings((state) => state.siderCollapsed) && !isMobile
   const ready = useChatStore((state) => state.ready)
-  // New users see the launch intro once; every later launch opens directly.
-  const [showIntro, setShowIntro] = useState(() => shouldShowFirstRunIntro())
+  // New users see the onboarding tour once; every later launch opens directly.
+  const [showOnboarding, setShowOnboarding] = useState(() => shouldShowOnboarding())
   const [showPermissions, setShowPermissions] = useState(false)
   const initError = useChatStore((state) => state.initError)
   const saveError = useChatStore((state) => Object.values(state.sessionSaveErrors).some(Boolean))
@@ -108,6 +110,7 @@ export const App = () => {
   const detailSkillId = usePageNav((state) => state.detailSkillId)
   const routeSessionId = usePageNav((state) => state.routeSessionId)
   const user = useAuth((state) => state.user)
+  const authStatus = useAuth((state) => state.status)
 
   usePreventPageScroll(isMobile)
 
@@ -205,6 +208,21 @@ export const App = () => {
     consumeAfterAuth(Boolean(user))
   }, [user])
 
+  // A signed-in user leaves the /signin page.
+  useEffect(() => {
+    if (page === 'signin' && authStatus === 'signedIn') {
+      useSignInDialog.getState().close()
+    }
+  }, [page, authStatus])
+
+  const finishOnboarding = () => {
+    setShowOnboarding(false)
+    markOnboardingSeen()
+    if (isNativeApp() && shouldShowFirstRunPermissions()) {
+      setShowPermissions(true)
+    }
+  }
+
   return (
     <>
       {}
@@ -299,18 +317,12 @@ export const App = () => {
       <SignInCard />
       <DeviceAccessCard open={showPermissions} onClose={() => setShowPermissions(false)} />
       <Toast />
-      {showIntro && !initError ? (
-        <MorphLoader
-          mode="intro"
-          size={76}
-          ready={ready}
-          label="Gemo AI"
-          onComplete={() => {
-            setShowIntro(false)
-            markFirstRunIntroSeen()
-            if (isNativeApp() && shouldShowFirstRunPermissions()) {
-              setShowPermissions(true)
-            }
+      {showOnboarding && !initError ? (
+        <Onboarding
+          onDone={finishOnboarding}
+          onSignIn={() => {
+            finishOnboarding()
+            openSignIn('signin')
           }}
         />
       ) : null}

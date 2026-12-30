@@ -5,6 +5,8 @@ import { IconButton } from '../base/IconButton.js'
 import { openMobileSider } from '../sider/mobileSiderState.js'
 import styles from './MobileHeader.module.css'
 
+const APP_ICON = new URL('../../assets/appicon-512.png', import.meta.url).href
+
 export const MobileHeader = ({ title }: { title?: string }) => {
   const t = useTranslate()
   return (
@@ -16,11 +18,11 @@ export const MobileHeader = ({ title }: { title?: string }) => {
         aria-label={t('expandSiderbarButton')}
         onClick={openMobileSider}
       />
-      {/* R11 — منتقي النموذج انتقل إلى داخل صندوق الكتابة بجوار زر «+»
-          (أمر «حطه بي دقه جنب +»): المكان واحد موحّد في كل المقاسات،
-          ورأس الهاتف صار نظيفاً تماماً. */}
       {title === undefined ? (
-        <div className={styles.spacer} aria-hidden />
+        <div className={styles.brand}>
+          <img className={styles.brandIcon} src={APP_ICON} alt="" draggable={false} />
+          <span className={styles.brandName}>{t('appName')}</span>
+        </div>
       ) : (
         <div className={styles.title}>{title}</div>
       )}

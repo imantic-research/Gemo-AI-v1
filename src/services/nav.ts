@@ -29,6 +29,7 @@ export type AppPage =
   | 'plugins'
   | 'skill-detail'
   | 'settings'
+  | 'signin'
   | 'help'
   | 'terms'
   | 'privacy'
@@ -40,6 +41,8 @@ type PageNavState = {
   detailSkillId: string | null
   /** الجلسة المطلوبة من المسار الحالي (/chat/:id أو /projects/:id) */
   routeSessionId: string | null
+  /** وضع صفحة الدخول (/signin أو /signup) */
+  authMode: 'signin' | 'signup' | null
   /** المسار الخام عند 404 (لعرضه في صفحة الخطأ) */
   notFoundPath: string | null
 }
@@ -48,6 +51,7 @@ export const usePageNav = create<PageNavState>(() => ({
   page: 'chat',
   detailSkillId: null,
   routeSessionId: null,
+  authMode: null,
   notFoundPath: null,
 }))
 
@@ -74,6 +78,7 @@ export type AppRoute = {
   sessionId: string | null
   skillId: string | null
   settingsSection: string | null
+  authMode?: 'signin' | 'signup' | null
   notFoundPath: string | null
 }
 
@@ -117,6 +122,17 @@ export const parsePath = (rawPath: string): AppRoute => {
   }
 
   const [head, second] = parts
+
+  if ((head === 'signin' || head === 'signup') && parts.length === 1) {
+    return {
+      page: 'signin',
+      sessionId: null,
+      skillId: null,
+      settingsSection: null,
+      authMode: head,
+      notFoundPath: null,
+    }
+  }
 
   if (head === 'chat' && parts.length === 2 && second) {
     return { page: 'chat', sessionId: second, skillId: null, settingsSection: null, notFoundPath: null }
@@ -188,6 +204,8 @@ export const pathForPage = (page: AppPage): string => {
       return '/skills'
     case 'settings':
       return settingsPathForCurrentSection()
+    case 'signin':
+      return usePageNav.getState().authMode === 'signup' ? '/signup' : '/signin'
     case 'help':
       return '/help'
     case 'terms':
@@ -235,6 +253,7 @@ export const applyRoute = (route: AppRoute) => {
     page: route.page,
     detailSkillId: route.page === 'skill-detail' ? route.skillId : null,
     routeSessionId: route.sessionId,
+    authMode: route.page === 'signin' ? (route.authMode ?? 'signin') : null,
     notFoundPath: route.page === 'not-found' ? route.notFoundPath : null,
   })
   if (route.page === 'settings') {

@@ -1,23 +1,38 @@
 import { create } from 'zustand'
 import type { TranslationKey } from '../../i18n/index.js'
+import { replacePath } from '../../services/nav.js'
+
+type AuthMode = 'signin' | 'signup'
 
 type SignInDialogState = {
   open: boolean
-  mode: 'signin' | 'signup'
+  mode: AuthMode
   name: string
   email: string
   password: string
   busy: boolean
   formError: TranslationKey | null
-  openSignIn: (mode?: 'signin' | 'signup') => void
+  openSignIn: (mode?: AuthMode) => void
   close: () => void
-  setMode: (mode: 'signin' | 'signup') => void
+  setMode: (mode: AuthMode) => void
   setName: (name: string) => void
   setEmail: (email: string) => void
   setPassword: (password: string) => void
   setBusy: (busy: boolean) => void
   setFormError: (error: TranslationKey | null) => void
 }
+
+const authPath = (mode: AuthMode): string => (mode === 'signup' ? '/signup' : '/signin')
+
+const onAuthPath = (): boolean => {
+  if (typeof location === 'undefined') {
+    return false
+  }
+  return location.pathname === '/signin' || location.pathname === '/signup'
+}
+
+/** Where to return after closing the full-page sign-in screen. */
+let returnPath = '/'
 
 export const useSignInDialog = create<SignInDialogState>((set) => ({
   open: false,
@@ -27,10 +42,27 @@ export const useSignInDialog = create<SignInDialogState>((set) => ({
   password: '',
   busy: false,
   formError: null,
-  openSignIn: (mode = 'signin') =>
-    set({ open: true, mode, formError: null, busy: false, password: '' }),
-  close: () => set({ open: false, formError: null }),
-  setMode: (mode) => set({ mode, formError: null }),
+  openSignIn: (mode = 'signin') => {
+    if (typeof location !== 'undefined' && !onAuthPath()) {
+      returnPath = `${location.pathname}${location.search}` || '/'
+    }
+    set({ open: true, mode, formError: null, busy: false, password: '' })
+    if (typeof location !== 'undefined' && location.pathname !== authPath(mode)) {
+      replacePath(authPath(mode))
+    }
+  },
+  close: () => {
+    set({ open: false, formError: null })
+    if (onAuthPath()) {
+      replacePath(returnPath || '/')
+    }
+  },
+  setMode: (mode) => {
+    set({ mode, formError: null })
+    if (onAuthPath()) {
+      replacePath(authPath(mode))
+    }
+  },
   setName: (name) => set({ name }),
   setEmail: (email) => set({ email }),
   setPassword: (password) => set({ password }),
@@ -38,8 +70,11 @@ export const useSignInDialog = create<SignInDialogState>((set) => ({
   setFormError: (formError) => set({ formError }),
 }))
 
-export const openSignIn = (mode?: 'signin' | 'signup') =>
+export const openSignIn = (mode?: AuthMode) =>
   useSignInDialog.getState().openSignIn(mode)
+
+/** Kept for callers that need the current mode without subscribing. */
+export const currentAuthMode = (): AuthMode => useSignInDialog.getState().mode
 
 /**
  * v0.7.0 (P1.10) — «Sign in and retry»: فعل يُنفَّذ مرة واحدة بعد نجاح الدخول
@@ -48,7 +83,7 @@ export const openSignIn = (mode?: 'signin' | 'signup') =>
  */
 let afterAuthAction: (() => void) | null = null
 
-export const openSignInWithFollowUp = (action: () => void, mode: 'signin' | 'signup' = 'signin') => {
+export const openSignInWithFollowUp = (action: () => void, mode: AuthMode = 'signin') => {
   afterAuthAction = action
   useSignInDialog.getState().openSignIn(mode)
 }
